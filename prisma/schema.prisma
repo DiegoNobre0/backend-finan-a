@@ -1,0 +1,30 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Looking for ways to speed up your queries, or scale easily with your serverless or edge functions?
+// Try Prisma Accelerate: https://pris.ly/cli/accelerate-init
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mongodb"
+  url      = env("DATABASE_URL")
+}
+
+model Conta {
+  id            String   @id @default(auto()) @map("_id") @db.ObjectId
+  descricao     String   
+  dataRegistro  DateTime 
+  pagamento     Boolean  
+  valor         Float    
+  categoria     String   
+  tipoCadastro  String
+  isParcelado   Boolean
+  parcelasTotal Int?    // Total de parcelas (NULL se não for parcelado)
+  parcelaAtual  Int?    // Número da parcela atual (NULL se não for parcelado)
+  idCompra      String? // ID único para identificar todas as parcelas de uma compra parcelada
+
+  @@map("contas") 
+}
