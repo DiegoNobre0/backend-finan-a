@@ -1,27 +1,31 @@
-// import prismaClient from "../prisma";
+import prismaClient from "../prisma";
 
-// class ListCommentsService{
 
-//     async execute(){
-//         const commentsList = await prismaClient.comment.findMany();
-
-//         return commentsList;
-//     }
-// }
-
-// export {ListCommentsService}
-
-import prismaClient from '../prisma';
+interface ListContasRequest {
+  userId: string;
+}
 
 class ListContasService {
-  async execute() {
-    const commentsList = await prismaClient.conta.findMany({
+  // Agora 'execute' espera receber o userId
+  public async execute({ userId }: ListContasRequest) {
+    
+    if (!userId) {
+      throw new Error("ID do usuário não fornecido.");
+    }
+
+    // A MUDANÇA: Adicionamos o 'where' para filtrar
+    // pelo 'userId' que recebemos.
+    const contas = await prismaClient.conta.findMany({
       where: {
-        // id_post: id_post,
+        userId: userId,
       },
+      // (Opcional) Ordenar pela data mais recente
+      orderBy: {
+        dataRegistro: 'desc'
+      }
     });
-   
-    return commentsList;
+
+    return contas;
   }
 }
 

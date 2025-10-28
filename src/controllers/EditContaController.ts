@@ -2,7 +2,7 @@ import { FastifyRequest, FastifyReply } from "fastify";
 import { UpdateContasService } from "../services/EditContaService";
 
 
-class EditContaService  {
+class EditContaController  {
     async handle(request: FastifyRequest, reply: FastifyReply) {
         const { id } = request.params as { id: string }; // Obtém o ID da conta pelos parâmetros da rota
         const { descricao, dataRegistro, pagamento, valor, categoria, tipoCadastro } = request.body as {
@@ -34,4 +34,4 @@ class EditContaService  {
     }
 }
 
-export { EditContaService  };
+export { EditContaController  };

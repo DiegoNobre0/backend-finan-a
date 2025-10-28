@@ -1,9 +1,6 @@
 // This is your Prisma schema file,
 // learn more about it in the docs: https://pris.ly/d/prisma-schema
 
-// Looking for ways to speed up your queries, or scale easily with your serverless or edge functions?
-// Try Prisma Accelerate: https://pris.ly/cli/accelerate-init
-
 generator client {
   provider = "prisma-client-js"
 }
@@ -13,18 +10,36 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
-model Conta {
-  id            String   @id @default(auto()) @map("_id") @db.ObjectId
-  descricao     String   
-  dataRegistro  DateTime 
-  pagamento     Boolean  
-  valor         Float    
-  categoria     String   
-  tipoCadastro  String
-  isParcelado   Boolean
-  parcelasTotal Int?    // Total de parcelas (NULL se não for parcelado)
-  parcelaAtual  Int?    // Número da parcela atual (NULL se não for parcelado)
-  idCompra      String? // ID único para identificar todas as parcelas de uma compra parcelada
+model User {
+  id    String @id @default(auto()) @map("_id") @db.ObjectId
+  email String @unique
+  name  String
+  // Vamos adicionar o campo de senha que será essencial para o login
+  password String
 
-  @@map("contas") 
+  // RELACIONAMENTO: Um usuário pode ter muitas contas (transações)
+  contas Conta[]
+
+  @@map("users")
+}
+
+model Conta {
+  id             String   @id @default(auto()) @map("_id") @db.ObjectId
+  descricao      String
+  dataRegistro   DateTime
+  pagamento      Boolean
+  valor          Float
+  categoria      String
+  tipoCadastro   String   // Recomendo que seja "INCOME" ou "EXPENSE"
+  isParcelado    Boolean
+  parcelasTotal  Int?
+  parcelaAtual   Int?
+  idCompra       String?
+
+  // --- RELACIONAMENTO ADICIONADO ---
+  // A 'Conta' agora pertence a um 'User'
+  userId String   @db.ObjectId
+  user   User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("contas")
 }

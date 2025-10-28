@@ -1,32 +1,20 @@
-// import { FastifyRequest, FastifyReply } from "fastify";
-// import { ListCommentsService } from "../services/ListCommentsService";
-
-// class ListComentsController{
-//     async handle(request: FastifyRequest, reply: FastifyReply){
-//         const listCommentsService = new ListCommentsService();
-
-//         const commnetsList = await listCommentsService.execute();
-
-//         reply.send(commnetsList);
-//     }
-// }
-
-
-// export {ListComentsController}
-
-import { FastifyRequest, FastifyReply } from "fastify";
-import { ListContasService } from "../services/ListContasService";
-
+import { FastifyRequest, FastifyReply } from 'fastify';
+import { ListContasService } from '../services/ListContasService';
 
 class ListContasController {
-    async handle(request: FastifyRequest, reply: FastifyReply) {
-        // const { id_post } = request.query as { id_post: string }; // Obtendo id_post da query
+  public async handle(request: FastifyRequest, reply: FastifyReply) {
+    
+    // 1. Pegamos o ID do usuário (subject 'sub') de dentro do token
+    const { sub } = request.user as { sub: string };
 
-        const listContasService = new ListContasService();
-        const contsaList = await listContasService.execute();
+    // 2. Instanciamos o serviço
+    const listContasService = new ListContasService();
 
-        reply.send(contsaList);
-    }
+    // 3. Executamos o serviço, passando o ID do usuário
+    const contas = await listContasService.execute({ userId: sub });
+
+    return reply.send(contas);
+  }
 }
 
 export { ListContasController };
