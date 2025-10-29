@@ -22,7 +22,10 @@ class CheckContasVencendoService {
      include: {
        user: { select: { email: true, name: true } } 
      },
-     orderBy: { userId: 'asc', dataRegistro: 'asc' }
+     orderBy: [
+       { userId: 'asc' },          // Primeiro ordena por usuário
+       { dataRegistro: 'asc' }     // Depois ordena por data
+     ]
    });
 
    if (contasAVencer.length === 0) {
