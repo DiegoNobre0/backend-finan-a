@@ -9,6 +9,7 @@ class TogglePagamentoController {
     const { id } = request.params as { id: string }; // ID da conta
 
     const togglePagamentoService = new TogglePagamentoService();
+    
 
     // O try/catch no server.ts pegará erros (404, 401)
     const contaAtualizada = await togglePagamentoService.execute({ id: id, userId: sub });
