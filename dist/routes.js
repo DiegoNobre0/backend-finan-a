@@ -19,6 +19,7 @@ const TogglePagamentoController_1 = require("./controllers/TogglePagamentoContro
 const DeleteParcelamentoController_1 = require("./controllers/DeleteParcelamentoController"); // 1. Importe
 const UpdateParcelamentoController_1 = require("./controllers/UpdateParcelamentoController"); // 1. Importe
 const GetSaldoEvolucaoController_1 = require("./controllers/GetSaldoEvolucaoController"); // 1. Importe
+const CheckContasVencendoService_1 = require("./services/CheckContasVencendoService"); // 1. Importe o serviço aqui
 // Imports de Usuário e Auth
 const UserController_1 = require("./controllers/UserController");
 const authMiddleware_1 = require("./middlewares/authMiddleware");
@@ -40,6 +41,19 @@ function routes(fastify, options) {
         fastify.post("/login", userController.login.bind(userController));
         fastify.get("/teste", (request, reply) => __awaiter(this, void 0, void 0, function* () {
             return { ok: true };
+        }));
+        fastify.get("/api/cron/check-contas", (request, reply) => __awaiter(this, void 0, void 0, function* () {
+            console.log('Recebida requisição do Cron Job para verificar contas.');
+            const checkService = new CheckContasVencendoService_1.CheckContasVencendoService();
+            try {
+                yield checkService.execute();
+                return reply.status(200).send({ message: "Verificação de contas concluída." });
+            }
+            catch (error) {
+                console.error('Erro ao executar Cron Job de contas:', error);
+                const message = error instanceof Error ? error.message : 'Erro interno no Cron Job';
+                return reply.status(500).send({ message });
+            }
         }));
         // --- ROTAS PRIVADAS ---
         // (Registramos um novo "plugin" anônimo para encapsular o middleware)
