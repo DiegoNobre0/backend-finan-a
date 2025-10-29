@@ -9,6 +9,7 @@ import { TogglePagamentoController } from "./controllers/TogglePagamentoControll
 import { DeleteParcelamentoController } from "./controllers/DeleteParcelamentoController"; // 1. Importe
 import { UpdateParcelamentoController } from "./controllers/UpdateParcelamentoController"; // 1. Importe
 import { GetSaldoEvolucaoController } from "./controllers/GetSaldoEvolucaoController"; // 1. Importe
+import { CheckContasVencendoService } from "./services/CheckContasVencendoService"; // 1. Importe o serviço aqui
 // Imports de Usuário e Auth
 import { UserController } from "./controllers/UserController";
 import { authMiddleware } from "./middlewares/authMiddleware";
@@ -34,12 +35,27 @@ export async function routes(fastify: FastifyInstance, options: FastifyPluginOpt
         return { ok: true };
     });
 
+fastify.get("/api/cron/check-contas", async (request: FastifyRequest, reply: FastifyReply) => {
+      console.log('Recebida requisição do Cron Job para verificar contas.');
+      const checkService = new CheckContasVencendoService();
+      try {
+        await checkService.execute();
+        return reply.status(200).send({ message: "Verificação de contas concluída." });
+      } catch (error) {
+        console.error('Erro ao executar Cron Job de contas:', error);
+        const message = error instanceof Error ? error.message : 'Erro interno no Cron Job';
+        return reply.status(500).send({ message });
+      }
+    });
     // --- ROTAS PRIVADAS ---
     // (Registramos um novo "plugin" anônimo para encapsular o middleware)
     fastify.register(async (privateRoutes) => {
         
         // 1. O Hook é aplicado APENAS dentro deste escopo
         privateRoutes.addHook('preHandler', authMiddleware);
+
+
+
 
         // 2. As rotas privadas são registradas AQUI
         privateRoutes.post("/conta", createContaController.handle.bind(createContaController));
