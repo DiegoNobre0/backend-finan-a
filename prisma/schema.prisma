@@ -13,10 +13,10 @@ datasource db {
 model User {
   id    String @id @default(auto()) @map("_id") @db.ObjectId
   email String @unique
-  name  String
+  name  String @unique
   // Vamos adicionar o campo de senha que será essencial para o login
   password String
-
+  notificationEmails String[]
   // RELACIONAMENTO: Um usuário pode ter muitas contas (transações)
   contas Conta[]
 

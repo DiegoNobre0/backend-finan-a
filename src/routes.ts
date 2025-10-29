@@ -58,6 +58,8 @@ fastify.get("/api/cron/check-contas", async (request: FastifyRequest, reply: Fas
 
 
         // 2. As rotas privadas são registradas AQUI
+        privateRoutes.get("/users/me", userController.getMe.bind(userController));
+        privateRoutes.put("/users/me", userController.updateMe.bind(userController));
         privateRoutes.post("/conta", createContaController.handle.bind(createContaController));
         privateRoutes.get("/contas", listContasController.handle.bind(listContasController));
         privateRoutes.delete("/conta/:id", deleteContaController.handle.bind(deleteContaController));
