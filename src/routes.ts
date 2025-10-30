@@ -16,6 +16,7 @@ import { authMiddleware } from "./middlewares/authMiddleware";
 import { CreateTarefaController } from "./controllers/CreateTarefaController";
 import { ListTarefasController } from "./controllers/ListTarefasController";
 import { UpdateTarefaController } from "./controllers/UpdateTarefaController";
+import { DeleteTarefaController } from "./controllers/DeleteTarefaController"; // 1. Importe
 
 export async function routes(fastify: FastifyInstance, options: FastifyPluginOptions) {
     
@@ -32,6 +33,7 @@ export async function routes(fastify: FastifyInstance, options: FastifyPluginOpt
     const createTarefaController = new CreateTarefaController();
     const listTarefasController = new ListTarefasController();
     const updateTarefaController = new UpdateTarefaController();
+    const deleteTarefaController = new DeleteTarefaController();
 
     // --- ROTAS PÚBLICAS ---
     // (Registradas no escopo principal, sem o hook)
@@ -78,6 +80,6 @@ fastify.get("/api/cron/check-contas", async (request: FastifyRequest, reply: Fas
         privateRoutes.get("/tarefas", listTarefasController.handle.bind(listTarefasController));
         // Usamos PUT para atualização completa ou parcial (poderia ser PATCH)
         privateRoutes.put("/tarefas/:id", updateTarefaController.handle.bind(updateTarefaController));
-        // (Adicionaremos DELETE /tarefas/:id depois)
+        privateRoutes.delete("/tarefas/:id", deleteTarefaController.handle.bind(deleteTarefaController));
     });
 }
