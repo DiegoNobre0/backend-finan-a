@@ -40,22 +40,26 @@ export class UserService {
     return userWithoutPassword; 
   }
 
-  // Método create ATUALIZADO
   async create({ name, email, password, initialNotificationEmail }: CreateUserRequest): Promise<Omit<User, 'password'>> {
+
+    // 1. VERIFICA E-MAIL (como antes)
     const emailAlreadyExists = await prismaClient.user.findUnique({ where: { email } });
-    if (emailAlreadyExists) { throw new Error('Este e-mail já está em uso.'); }
-    
-    // Verifica se o NOME já está em uso (adicionado por causa do @unique)
+    if (emailAlreadyExists) {
+      throw new Error('Este e-mail já está em uso.');
+    }
+
+    // --- 2. NOVA VERIFICAÇÃO DE NOME ---
     const nameAlreadyExists = await prismaClient.user.findUnique({ where: { name } });
-    if (nameAlreadyExists) { throw new Error('Este nome de usuário já está em uso.'); }
+    if (nameAlreadyExists) {
+      throw new Error('Este nome de usuário (Login) já está em uso.');
+    }
+    // ------------------------------------
 
     const passwordHash = await hash(password, 8);
 
     const initialEmails: string[] = [];
     if (initialNotificationEmail && /\S+@\S+\.\S+/.test(initialNotificationEmail)) {
        initialEmails.push(initialNotificationEmail);
-    } else if (initialNotificationEmail) {
-       console.warn(`Email de notificação inicial inválido: ${initialNotificationEmail}`);
     }
 
     const user = await prismaClient.user.create({
@@ -63,19 +67,11 @@ export class UserService {
         name,
         email,
         password: passwordHash,
-        notificationEmails: initialEmails, // Salva o array
+        notificationEmails: initialEmails,
       },
       select: { // Retorna sem a senha
         id: true, email: true, name: true, notificationEmails: true 
       }
-    });
-    return user;
-  }
-
-  async getById(id: string): Promise<Omit<User, 'password'> | null> {
-    const user = await prismaClient.user.findUnique({
-      where: { id },
-      select: { id: true, email: true, name: true, notificationEmails: true } // Confere se está plural
     });
     return user;
   }
