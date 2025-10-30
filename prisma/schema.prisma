@@ -10,6 +10,19 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
+model Tarefa {
+  id              String    @id @default(auto()) @map("_id") @db.ObjectId
+  descricao       String    // O que precisa ser feito
+  dataVencimento  DateTime? // Data limite (opcional)
+  concluida       Boolean   @default(false) // Status (pendente/concluída)
+
+  // Relacionamento com o Usuário
+  userId          String    @db.ObjectId
+  user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("tarefas") // Nome da coleção no MongoDB
+}
+
 model User {
   id    String @id @default(auto()) @map("_id") @db.ObjectId
   email String @unique
@@ -19,6 +32,7 @@ model User {
   notificationEmails String[]
   // RELACIONAMENTO: Um usuário pode ter muitas contas (transações)
   contas Conta[]
+  tarefas   Tarefa[]
 
   @@map("users")
 }

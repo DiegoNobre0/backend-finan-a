@@ -13,6 +13,9 @@ import { CheckContasVencendoService } from "./services/CheckContasVencendoServic
 // Imports de Usuário e Auth
 import { UserController } from "./controllers/UserController";
 import { authMiddleware } from "./middlewares/authMiddleware";
+import { CreateTarefaController } from "./controllers/CreateTarefaController";
+import { ListTarefasController } from "./controllers/ListTarefasController";
+import { UpdateTarefaController } from "./controllers/UpdateTarefaController";
 
 export async function routes(fastify: FastifyInstance, options: FastifyPluginOptions) {
     
@@ -26,6 +29,9 @@ export async function routes(fastify: FastifyInstance, options: FastifyPluginOpt
     const deleteParcelamentoController = new DeleteParcelamentoController();
     const updateParcelamentoController = new UpdateParcelamentoController();
     const getSaldoEvolucaoController = new GetSaldoEvolucaoController(); // 2. Instancie
+    const createTarefaController = new CreateTarefaController();
+    const listTarefasController = new ListTarefasController();
+    const updateTarefaController = new UpdateTarefaController();
 
     // --- ROTAS PÚBLICAS ---
     // (Registradas no escopo principal, sem o hook)
@@ -68,5 +74,10 @@ fastify.get("/api/cron/check-contas", async (request: FastifyRequest, reply: Fas
         privateRoutes.delete("/conta/parcelamento/:id", deleteParcelamentoController.handle.bind(deleteParcelamentoController));
         privateRoutes.put("/conta/parcelamento/:id", updateParcelamentoController.handle.bind(updateParcelamentoController));
         privateRoutes.get("/contas/saldo-evolucao", getSaldoEvolucaoController.handle.bind(getSaldoEvolucaoController));
+        privateRoutes.post("/tarefas", createTarefaController.handle.bind(createTarefaController));
+        privateRoutes.get("/tarefas", listTarefasController.handle.bind(listTarefasController));
+        // Usamos PUT para atualização completa ou parcial (poderia ser PATCH)
+        privateRoutes.put("/tarefas/:id", updateTarefaController.handle.bind(updateTarefaController));
+        // (Adicionaremos DELETE /tarefas/:id depois)
     });
 }
