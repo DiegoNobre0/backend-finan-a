@@ -1,18 +1,20 @@
-import { FastifyRequest, FastifyReply } from "fastify";
-import { DeleteContaService } from "../services/DeleteContaService";
+import { FastifyReply, FastifyRequest } from 'fastify';
+import { PrismaClient } from '@prisma/client';
+import prismaClient from '../prisma';
+import { DeleteContaService } from '../services/DeleteContaService';
+import { getAuthContext } from '../types/auth';
 
-class DeleteContaController {
-    async handle(request: FastifyRequest, reply: FastifyReply) {
-        const { id } = request.params as { id: string };  // Usando request.params
+export class DeleteContaController {
+  private service: DeleteContaService;
 
-        const deleteContaController = new DeleteContaService();
-        try {
-            const result = await deleteContaController.execute({ id });
-            reply.send(result);
-        } catch (error: any) {
-            reply.status(400).send({ error: error.message });  // Retornar erro adequado
-        }
-    }
+  constructor(prisma: PrismaClient = prismaClient) {
+    this.service = new DeleteContaService(prisma);
+  }
+
+  public async handle(request: FastifyRequest, reply: FastifyReply) {
+    const { familyId } = getAuthContext(request);
+    const { id } = request.params as { id: string };
+    const result = await this.service.execute({ id, familyId });
+    return reply.send(result);
+  }
 }
-
-export { DeleteContaController };

@@ -1,21 +1,20 @@
-// src/controllers/TogglePagamentoController.ts
-import { FastifyRequest, FastifyReply } from 'fastify';
+import { FastifyReply, FastifyRequest } from 'fastify';
+import { PrismaClient } from '@prisma/client';
+import prismaClient from '../prisma';
 import { TogglePagamentoService } from '../services/TogglePagamentoService';
+import { getAuthContext } from '../types/auth';
 
-class TogglePagamentoController {
+export class TogglePagamentoController {
+  private service: TogglePagamentoService;
+
+  constructor(prisma: PrismaClient = prismaClient) {
+    this.service = new TogglePagamentoService(prisma);
+  }
+
   public async handle(request: FastifyRequest, reply: FastifyReply) {
-    
-    const { sub } = request.user as { sub: string }; // ID do usuário
-    const { id } = request.params as { id: string }; // ID da conta
-
-    const togglePagamentoService = new TogglePagamentoService();
-    
-
-    // O try/catch no server.ts pegará erros (404, 401)
-    const contaAtualizada = await togglePagamentoService.execute({ id: id, userId: sub });
-
+    const { familyId } = getAuthContext(request);
+    const { id } = request.params as { id: string };
+    const contaAtualizada = await this.service.execute({ id, familyId });
     return reply.send(contaAtualizada);
   }
 }
-
-export { TogglePagamentoController };

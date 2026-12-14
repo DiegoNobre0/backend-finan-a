@@ -14,25 +14,37 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.ListContasService = void 0;
 const prisma_1 = __importDefault(require("../prisma"));
+const dateUtils_1 = require("../utils/dateUtils");
 class ListContasService {
-    // Agora 'execute' espera receber o userId
+    constructor(prisma = prisma_1.default) {
+        this.prisma = prisma;
+    }
     execute(_a) {
-        return __awaiter(this, arguments, void 0, function* ({ userId }) {
-            if (!userId) {
-                throw new Error("ID do usuário não fornecido.");
+        return __awaiter(this, arguments, void 0, function* ({ familyId, responsavelScope, responsavelUserId, mes }) {
+            const where = { familyId };
+            if (responsavelScope === 'CASA') {
+                where.responsavelScope = 'CASA';
             }
-            // A MUDANÇA: Adicionamos o 'where' para filtrar
-            // pelo 'userId' que recebemos.
-            const contas = yield prisma_1.default.conta.findMany({
-                where: {
-                    userId: userId,
+            else if (responsavelUserId) {
+                where.responsavelScope = 'INDIVIDUAL';
+                where.responsavelUserId = responsavelUserId;
+            }
+            if (mes) {
+                const { start, end } = (0, dateUtils_1.parseMonthRange)(mes);
+                where.dataRegistro = { gte: start, lte: end };
+            }
+            return this.prisma.conta.findMany({
+                where,
+                include: {
+                    responsavelUser: {
+                        select: { id: true, name: true, displayName: true, avatarColor: true },
+                    },
+                    user: {
+                        select: { id: true, name: true, displayName: true, avatarColor: true },
+                    },
                 },
-                // (Opcional) Ordenar pela data mais recente
-                orderBy: {
-                    dataRegistro: 'desc'
-                }
+                orderBy: [{ dataRegistro: 'desc' }, { createdAt: 'desc' }],
             });
-            return contas;
         });
     }
 }

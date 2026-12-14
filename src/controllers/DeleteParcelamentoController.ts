@@ -1,19 +1,20 @@
-// src/controllers/DeleteParcelamentoController.ts
-import { FastifyRequest, FastifyReply } from 'fastify';
+import { FastifyReply, FastifyRequest } from 'fastify';
+import { PrismaClient } from '@prisma/client';
+import prismaClient from '../prisma';
 import { DeleteParcelamentoService } from '../services/DeleteParcelamentoService';
+import { getAuthContext } from '../types/auth';
 
-class DeleteParcelamentoController {
+export class DeleteParcelamentoController {
+  private service: DeleteParcelamentoService;
+
+  constructor(prisma: PrismaClient = prismaClient) {
+    this.service = new DeleteParcelamentoService(prisma);
+  }
+
   public async handle(request: FastifyRequest, reply: FastifyReply) {
-    
-    const { sub } = request.user as { sub: string }; // ID do usuário
-    const { id } = request.params as { id: string }; // ID da parcela clicada
-
-    const deleteParcelamentoService = new DeleteParcelamentoService();
-
-    const result = await deleteParcelamentoService.execute({ contaId: id, userId: sub });
-
+    const { familyId } = getAuthContext(request);
+    const { id } = request.params as { id: string };
+    const result = await this.service.execute({ contaId: id, familyId });
     return reply.send(result);
   }
 }
-
-export { DeleteParcelamentoController };

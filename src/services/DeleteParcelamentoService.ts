@@ -1,47 +1,34 @@
-// src/services/DeleteParcelamentoService.ts
-
-import prismaClient from "../prisma";
-
+import { PrismaClient } from '@prisma/client';
+import prismaClient from '../prisma';
+import { AppError } from '../errors/AppError';
+import { assertFamilyAccess } from '../utils/familyAuth';
 
 interface DeleteParcelamentoRequest {
-  contaId: string; // ID de QUALQUER parcela da compra
-  userId: string;  // ID do usuário
+  contaId: string;
+  familyId: string;
 }
 
-class DeleteParcelamentoService {
-  public async execute({ contaId, userId }: DeleteParcelamentoRequest) {
-    
-    // 1. Busca a parcela informada para encontrar o idCompra
-    const parcela = await prismaClient.conta.findUnique({
+export class DeleteParcelamentoService {
+  constructor(private prisma: PrismaClient = prismaClient) {}
+
+  public async execute({ contaId, familyId }: DeleteParcelamentoRequest) {
+    const parcela = await this.prisma.conta.findUnique({
       where: { id: contaId },
-      select: { idCompra: true, userId: true } // Seleciona só o que precisamos
+      select: { idCompra: true, familyId: true },
     });
 
-    if (!parcela) {
-      throw new Error("Parcela não encontrada.");
+    assertFamilyAccess(parcela, familyId, 'Parcela não encontrada.');
+    if (!parcela?.idCompra) {
+      throw new AppError('Esta não é uma conta parcelada.', 400);
     }
 
-    // 2. VERIFICAÇÃO DE SEGURANÇA
-    if (parcela.userId !== userId) {
-      throw new Error("Não autorizado.");
-    }
-    
-    // 3. Verifica se realmente era uma compra parcelada
-    if (!parcela.idCompra) {
-        throw new Error("Esta não é uma conta parcelada.");
-    }
-
-    // 4. Deleta TODAS as contas com o mesmo idCompra e userId
-    const resultado = await prismaClient.conta.deleteMany({
-      where: { 
+    const resultado = await this.prisma.conta.deleteMany({
+      where: {
         idCompra: parcela.idCompra,
-        userId: userId // Segurança extra
+        familyId,
       },
     });
 
-    // resultado.count conterá o número de parcelas deletadas
     return { message: `${resultado.count} parcela(s) deletada(s) com sucesso.` };
   }
 }
-
-export { DeleteParcelamentoService };

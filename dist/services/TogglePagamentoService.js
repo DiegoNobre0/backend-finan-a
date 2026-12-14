@@ -1,5 +1,4 @@
 "use strict";
-// src/services/TogglePagamentoService.ts
 var __awaiter = (this && this.__awaiter) || function (thisArg, _arguments, P, generator) {
     function adopt(value) { return value instanceof P ? value : new P(function (resolve) { resolve(value); }); }
     return new (P || (P = Promise))(function (resolve, reject) {
@@ -15,30 +14,27 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.TogglePagamentoService = void 0;
 const prisma_1 = __importDefault(require("../prisma"));
+const familyAuth_1 = require("../utils/familyAuth");
 class TogglePagamentoService {
+    constructor(prisma = prisma_1.default) {
+        this.prisma = prisma;
+    }
     execute(_a) {
-        return __awaiter(this, arguments, void 0, function* ({ id, userId }) {
-            // 1. Busca a conta
-            const conta = yield prisma_1.default.conta.findUnique({
-                where: { id: id },
-            });
-            if (!conta) {
-                throw new Error("Conta não encontrada.");
-            }
-            // 2. VERIFICAÇÃO DE SEGURANÇA
-            if (conta.userId !== userId) {
-                throw new Error("Não autorizado.");
-            }
-            // 3. Inverte o status de pagamento
-            const novoStatusPagamento = !conta.pagamento;
-            // 4. Atualiza APENAS o campo 'pagamento' no banco
-            const contaAtualizada = yield prisma_1.default.conta.update({
-                where: { id: id },
-                data: {
-                    pagamento: novoStatusPagamento,
+        return __awaiter(this, arguments, void 0, function* ({ id, familyId }) {
+            const conta = yield this.prisma.conta.findUnique({ where: { id } });
+            (0, familyAuth_1.assertFamilyAccess)(conta, familyId, 'Conta não encontrada.');
+            return this.prisma.conta.update({
+                where: { id },
+                data: { pagamento: !conta.pagamento },
+                include: {
+                    responsavelUser: {
+                        select: { id: true, name: true, displayName: true, avatarColor: true },
+                    },
+                    user: {
+                        select: { id: true, name: true, displayName: true, avatarColor: true },
+                    },
                 },
             });
-            return contaAtualizada;
         });
     }
 }

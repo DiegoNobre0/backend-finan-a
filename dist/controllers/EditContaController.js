@@ -8,30 +8,26 @@ var __awaiter = (this && this.__awaiter) || function (thisArg, _arguments, P, ge
         step((generator = generator.apply(thisArg, _arguments || [])).next());
     });
 };
+var __importDefault = (this && this.__importDefault) || function (mod) {
+    return (mod && mod.__esModule) ? mod : { "default": mod };
+};
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.EditContaController = void 0;
+const prisma_1 = __importDefault(require("../prisma"));
 const EditContaService_1 = require("../services/EditContaService");
+const auth_1 = require("../types/auth");
 class EditContaController {
+    constructor(prisma = prisma_1.default, pushService) {
+        this.service = new EditContaService_1.UpdateContasService(prisma, pushService);
+    }
     handle(request, reply) {
         return __awaiter(this, void 0, void 0, function* () {
-            const { id } = request.params; // Obtém o ID da conta pelos parâmetros da rota
-            const { descricao, dataRegistro, pagamento, valor, categoria, tipoCadastro } = request.body;
-            const updateContasService = new EditContaService_1.UpdateContasService();
-            try {
-                const updatedConta = yield updateContasService.execute({
-                    id,
-                    descricao,
-                    dataRegistro,
-                    pagamento,
-                    valor,
-                    categoria,
-                    tipoCadastro
-                });
-                return reply.status(200).send(updatedConta);
-            }
-            catch (error) {
-                return reply.status(400).send({ message: error.message });
-            }
+            const { familyId } = (0, auth_1.getAuthContext)(request);
+            const { id } = request.params;
+            const body = request.body;
+            const updatedConta = yield this.service.execute(Object.assign({ id,
+                familyId }, body));
+            return reply.status(200).send(updatedConta);
         });
     }
 }

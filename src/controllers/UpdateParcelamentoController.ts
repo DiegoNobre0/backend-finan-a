@@ -1,25 +1,27 @@
-// src/controllers/UpdateParcelamentoController.ts
-import { FastifyRequest, FastifyReply } from 'fastify';
+import { FastifyReply, FastifyRequest } from 'fastify';
+import { PrismaClient } from '@prisma/client';
+import prismaClient from '../prisma';
 import { UpdateParcelamentoService } from '../services/UpdateParcelamentoService';
+import { getAuthContext } from '../types/auth';
 
-class UpdateParcelamentoController {
+export class UpdateParcelamentoController {
+  private service: UpdateParcelamentoService;
+
+  constructor(prisma: PrismaClient = prismaClient) {
+    this.service = new UpdateParcelamentoService(prisma);
+  }
+
   public async handle(request: FastifyRequest, reply: FastifyReply) {
-    
-    const { sub } = request.user as { sub: string }; // ID do usuário
-    const { id } = request.params as { id: string }; // ID da parcela clicada
-    const { descricao, categoria } = request.body as { descricao?: string; categoria?: string }; // Dados do corpo
+    const { familyId } = getAuthContext(request);
+    const { id } = request.params as { id: string };
+    const { descricao, categoria } = request.body as { descricao?: string; categoria?: string };
 
-    const updateParcelamentoService = new UpdateParcelamentoService();
-
-    const result = await updateParcelamentoService.execute({ 
-        contaId: id, 
-        userId: sub, 
-        descricao, 
-        categoria 
+    const result = await this.service.execute({
+      contaId: id,
+      familyId,
+      descricao,
+      categoria,
     });
-
     return reply.send(result);
   }
 }
-
-export { UpdateParcelamentoController };

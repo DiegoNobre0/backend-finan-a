@@ -1,6 +1,3 @@
-// This is your Prisma schema file,
-// learn more about it in the docs: https://pris.ly/d/prisma-schema
-
 generator client {
   provider = "prisma-client-js"
 }
@@ -10,50 +7,144 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
-model Tarefa {
-  id              String    @id @default(auto()) @map("_id") @db.ObjectId
-  descricao       String    // O que precisa ser feito
-  dataVencimento  DateTime? // Data limite (opcional)
-  concluida       Boolean   @default(false) // Status (pendente/concluída)
+model Family {
+  id                String             @id @default(auto()) @map("_id") @db.ObjectId
+  name              String
+  inviteCode        String             @unique
+  createdAt         DateTime           @default(now())
+  members           User[]
+  contas            Conta[]
+  tarefas           Tarefa[]
+  recorrencias      Recorrencia[]
+  orcamentos        Orcamento[]
+  pushSubscriptions PushSubscription[]
 
-  // Relacionamento com o Usuário
-  userId          String    @db.ObjectId
-  user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-
-  @@map("tarefas") // Nome da coleção no MongoDB
+  @@map("families")
 }
 
 model User {
-  id    String @id @default(auto()) @map("_id") @db.ObjectId
-  email String @unique
-  name  String @unique
-  // Vamos adicionar o campo de senha que será essencial para o login
-  password String
-  notificationEmails String[]
-  // RELACIONAMENTO: Um usuário pode ter muitas contas (transações)
-  contas Conta[]
-  tarefas   Tarefa[]
+  id                    String             @id @default(auto()) @map("_id") @db.ObjectId
+  email                 String             @unique
+  name                  String             @unique
+  displayName           String?
+  avatarColor           String             @default("#0F172A")
+  password              String
+  familyRole            String             @default("OWNER")
+  notifyPartnerActivity Boolean            @default(true)
+  resetCodeHash         String?
+  resetCodeExpiresAt    DateTime?
+  familyId              String             @db.ObjectId
+  family                Family             @relation(fields: [familyId], references: [id], onDelete: Cascade)
+  contasCriadas         Conta[]            @relation("ContaCriador")
+  contasResponsavel     Conta[]            @relation("ContaResponsavel")
+  recorrenciasCriadas   Recorrencia[]      @relation("RecorrenciaCriador")
+  recorrenciasResp      Recorrencia[]      @relation("RecorrenciaResponsavel")
+  tarefasCriadas        Tarefa[]           @relation("TarefaCriador")
+  tarefasAtribuidas     Tarefa[]           @relation("TarefaResponsavel")
+  pushSubscriptions     PushSubscription[]
+  createdAt             DateTime           @default(now())
 
   @@map("users")
 }
 
 model Conta {
-  id             String   @id @default(auto()) @map("_id") @db.ObjectId
-  descricao      String
-  dataRegistro   DateTime
-  pagamento      Boolean
-  valor          Float
-  categoria      String
-  tipoCadastro   String   // Recomendo que seja "INCOME" ou "EXPENSE"
-  isParcelado    Boolean
-  parcelasTotal  Int?
-  parcelaAtual   Int?
-  idCompra       String?
+  id                String       @id @default(auto()) @map("_id") @db.ObjectId
+  descricao         String
+  dataRegistro      DateTime
+  pagamento         Boolean
+  valor             Float
+  categoria         String
+  tipoCadastro      String
+  isParcelado       Boolean      @default(false)
+  parcelasTotal     Int?
+  parcelaAtual      Int?
+  idCompra          String?
+  competenciaMes    String?
+  responsavelScope  String       @default("CASA")
+  responsavelUserId String?      @db.ObjectId
+  responsavelUser   User?        @relation("ContaResponsavel", fields: [responsavelUserId], references: [id], onDelete: SetNull)
+  userId            String       @db.ObjectId
+  user              User         @relation("ContaCriador", fields: [userId], references: [id], onDelete: Cascade)
+  familyId          String       @db.ObjectId
+  family            Family       @relation(fields: [familyId], references: [id], onDelete: Cascade)
+  recorrenciaId     String?      @db.ObjectId
+  recorrencia       Recorrencia? @relation(fields: [recorrenciaId], references: [id], onDelete: SetNull)
+  createdAt         DateTime     @default(now())
 
-  // --- RELACIONAMENTO ADICIONADO ---
-  // A 'Conta' agora pertence a um 'User'
-  userId String   @db.ObjectId
-  user   User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-
+  @@index([familyId, dataRegistro])
+  @@index([familyId, competenciaMes])
   @@map("contas")
+}
+
+model Recorrencia {
+  id                String    @id @default(auto()) @map("_id") @db.ObjectId
+  descricao         String
+  valor             Float
+  categoria         String
+  tipoCadastro      String
+  diaVencimento     Int
+  responsavelScope  String    @default("CASA")
+  responsavelUserId String?   @db.ObjectId
+  responsavelUser   User?     @relation("RecorrenciaResponsavel", fields: [responsavelUserId], references: [id], onDelete: SetNull)
+  ativa             Boolean   @default(true)
+  dataInicio        DateTime  @default(now())
+  dataFim           DateTime?
+  userId            String    @db.ObjectId
+  user              User      @relation("RecorrenciaCriador", fields: [userId], references: [id], onDelete: Cascade)
+  familyId          String    @db.ObjectId
+  family            Family    @relation(fields: [familyId], references: [id], onDelete: Cascade)
+  contas            Conta[]
+  createdAt         DateTime  @default(now())
+
+  @@index([familyId, ativa])
+  @@map("recorrencias")
+}
+
+model Orcamento {
+  id               String   @id @default(auto()) @map("_id") @db.ObjectId
+  categoria        String
+  valorLimite      Float
+  mesReferencia    String   @default("DEFAULT")
+  alertaPercentual Int      @default(80)
+  familyId         String   @db.ObjectId
+  family           Family   @relation(fields: [familyId], references: [id], onDelete: Cascade)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  @@unique([familyId, categoria, mesReferencia])
+  @@map("orcamentos")
+}
+
+model Tarefa {
+  id               String    @id @default(auto()) @map("_id") @db.ObjectId
+  descricao        String
+  dataVencimento   DateTime?
+  concluida        Boolean   @default(false)
+  assignedToUserId String?   @db.ObjectId
+  assignedTo       User?     @relation("TarefaResponsavel", fields: [assignedToUserId], references: [id], onDelete: SetNull)
+  userId           String    @db.ObjectId
+  user             User      @relation("TarefaCriador", fields: [userId], references: [id], onDelete: Cascade)
+  familyId         String    @db.ObjectId
+  family           Family    @relation(fields: [familyId], references: [id], onDelete: Cascade)
+  createdAt        DateTime  @default(now())
+
+  @@index([familyId, concluida])
+  @@map("tarefas")
+}
+
+model PushSubscription {
+  id          String   @id @default(auto()) @map("_id") @db.ObjectId
+  endpoint    String   @unique
+  p256dh      String
+  auth        String
+  deviceLabel String?
+  userId      String   @db.ObjectId
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  familyId    String   @db.ObjectId
+  family      Family   @relation(fields: [familyId], references: [id], onDelete: Cascade)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([familyId, userId])
+  @@map("push_subscriptions")
 }

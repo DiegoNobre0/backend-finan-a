@@ -1,21 +1,21 @@
-import prismaClient from "../prisma";
+import { PrismaClient } from '@prisma/client';
+import prismaClient from '../prisma';
 
-interface ListTarefasRequest {
-  userId: string;
-}
+export class ListTarefasService {
+  constructor(private prisma: PrismaClient = prismaClient) {}
 
-class ListTarefasService {
-  public async execute({ userId }: ListTarefasRequest) {
-    const tarefas = await prismaClient.tarefa.findMany({
-      where: {
-        userId: userId,
+  public async execute({ familyId }: { familyId: string }) {
+    return this.prisma.tarefa.findMany({
+      where: { familyId },
+      include: {
+        assignedTo: {
+          select: { id: true, name: true, displayName: true, avatarColor: true },
+        },
+        user: {
+          select: { id: true, name: true, displayName: true, avatarColor: true },
+        },
       },
-      orderBy: [ // Ordena por status e depois data
-        { concluida: 'asc' },
-        { dataVencimento: 'asc' },
-      ],
+      orderBy: [{ concluida: 'asc' }, { dataVencimento: 'asc' }, { createdAt: 'desc' }],
     });
-    return tarefas;
   }
 }
-export { ListTarefasService };

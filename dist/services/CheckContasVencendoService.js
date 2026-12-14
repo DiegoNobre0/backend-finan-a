@@ -1,5 +1,4 @@
 "use strict";
-// src/services/CheckContasVencendoService.ts
 var __awaiter = (this && this.__awaiter) || function (thisArg, _arguments, P, generator) {
     function adopt(value) { return value instanceof P ? value : new P(function (resolve) { resolve(value); }); }
     return new (P || (P = Promise))(function (resolve, reject) {
@@ -14,69 +13,69 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
 };
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.CheckContasVencendoService = void 0;
-// import prismaClient from "../prisma"; // Mantenha este se for o seu padrão
-const prisma_1 = __importDefault(require("../prisma"));
-const SendEmailService_1 = require("./SendEmailService"); // Importa a CLASSE e a INTERFACE
 const date_fns_1 = require("date-fns");
+const prisma_1 = __importDefault(require("../prisma"));
+const PushNotificationService_1 = require("./PushNotificationService");
+const familyAuth_1 = require("../utils/familyAuth");
 class CheckContasVencendoService {
+    constructor(prisma = prisma_1.default, pushService = new PushNotificationService_1.PushNotificationService(prisma_1.default)) {
+        this.prisma = prisma;
+        this.pushService = pushService;
+    }
     execute() {
-        return __awaiter(this, void 0, void 0, function* () {
+        return __awaiter(this, arguments, void 0, function* (referenceDate = new Date()) {
             var _a;
-            console.log(`[${new Date().toISOString()}] Executando verificação de contas a vencer (E-mail)...`);
-            const hoje = (0, date_fns_1.startOfDay)(new Date());
-            const dataLimite = (0, date_fns_1.endOfDay)((0, date_fns_1.addDays)(hoje, 3));
-            // Ajuste para prismaClient se necessário
-            const contasAVencer = yield prisma_1.default.conta.findMany({
+            const hojeInicio = (0, date_fns_1.startOfDay)(referenceDate);
+            const dataLimite = (0, date_fns_1.endOfDay)((0, date_fns_1.addDays)(hojeInicio, 3));
+            const contasPendentes = yield this.prisma.conta.findMany({
                 where: {
                     pagamento: false,
-                    dataRegistro: { gte: hoje, lte: dataLimite }
+                    tipoCadastro: 'EXPENSE',
+                    dataRegistro: { lte: dataLimite },
                 },
-                include: {
-                    user: { select: { email: true, name: true } }
-                },
-                orderBy: { userId: 'asc', dataRegistro: 'asc' }
+                orderBy: { dataRegistro: 'asc' },
             });
-            if (contasAVencer.length === 0) {
-                console.log('Nenhuma conta a vencer encontrada no período.');
-                return;
+            if (contasPendentes.length === 0) {
+                return { familiesNotified: 0, totalSent: 0 };
             }
-            const contasPorUsuario = {};
-            for (const conta of contasAVencer) {
-                if (!contasPorUsuario[conta.userId]) {
-                    contasPorUsuario[conta.userId] = [];
+            const porFamilia = new Map();
+            for (const conta of contasPendentes) {
+                const list = (_a = porFamilia.get(conta.familyId)) !== null && _a !== void 0 ? _a : [];
+                list.push(conta);
+                porFamilia.set(conta.familyId, list);
+            }
+            let familiesNotified = 0;
+            let totalSent = 0;
+            for (const [familyId, contas] of porFamilia.entries()) {
+                const vencidas = contas.filter((c) => c.dataRegistro < hojeInicio);
+                const aVencer = contas.filter((c) => c.dataRegistro >= hojeInicio);
+                const totalValor = contas.reduce((sum, c) => sum + c.valor, 0);
+                let title = 'Contas da casa a vencer';
+                if (vencidas.length > 0 && aVencer.length > 0) {
+                    title = `${vencidas.length} vencida(s) e ${aVencer.length} a vencer`;
                 }
-                contasPorUsuario[conta.userId].push(conta);
-            }
-            // Instancia a CLASSE
-            const emailService = new SendEmailService_1.SendEmailService();
-            for (const userId in contasPorUsuario) {
-                const contasDoUsuario = contasPorUsuario[userId];
-                // Verifica se o usuário ainda existe (pode ter sido deletado)
-                if (!((_a = contasDoUsuario[0]) === null || _a === void 0 ? void 0 : _a.user))
-                    continue;
-                const usuario = contasDoUsuario[0].user;
-                let corpoEmail = `Olá ${usuario.name},\n\nVocê tem as seguintes contas vencendo nos próximos dias:\n\n`;
-                contasDoUsuario.forEach((conta) => {
-                    corpoEmail += `- ${conta.descricao} (R$ ${conta.valor.toFixed(2)}) - Vencimento: ${new Date(conta.dataRegistro).toLocaleDateString('pt-BR')}\n`;
+                else if (vencidas.length > 0) {
+                    title = `${vencidas.length} conta(s) vencida(s) em aberto`;
+                }
+                else {
+                    title = `${aVencer.length} conta(s) vencendo nos próximos dias`;
+                }
+                const primeira = contas[0];
+                const body = contas.length === 1
+                    ? `${primeira.descricao} • ${(0, familyAuth_1.formatBRL)(primeira.valor)}`
+                    : `Total: ${(0, familyAuth_1.formatBRL)(totalValor)} (incl. ${primeira.descricao})`;
+                const res = yield this.pushService.notifyFamily(familyId, {
+                    title,
+                    body,
+                    url: '/tabs/lancamentos?status=pendente',
+                    tag: `cron-vencimentos-${familyId}`,
                 });
-                corpoEmail += `\nAcesse ${process.env.FRONTEND_URL || 'seu aplicativo'} para mais detalhes.\n\nAtenciosamente,\nEquipe ${process.env.APP_NAME || 'Finanças'}`;
-                try {
-                    // Monta o objeto EmailOptions
-                    const emailData = {
-                        to: usuario.email,
-                        subject: `Lembrete: Contas a Vencer - ${process.env.APP_NAME || 'Finanças'}`,
-                        text: corpoEmail
-                        // html: '<p>Versão HTML...</p>' // Opcional
-                    };
-                    // Chama o método execute com o objeto
-                    yield emailService.execute(emailData);
-                    console.log(`Email de lembrete enviado para ${usuario.email}`);
-                }
-                catch (error) {
-                    console.error(`Erro ao enviar email para ${usuario.email}:`, error);
+                if (res.sent > 0) {
+                    familiesNotified += 1;
+                    totalSent += res.sent;
                 }
             }
-            console.log(`Verificação (E-mail) concluída. ${Object.keys(contasPorUsuario).length} usuário(s) notificado(s).`);
+            return { familiesNotified, totalSent };
         });
     }
 }

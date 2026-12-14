@@ -1,34 +1,60 @@
-import Fastify from "fastify";
-import cors from "@fastify/cors";
-import { routes } from "./routes";
-import dotenv from "dotenv";
-import jwt from "@fastify/jwt";
+import Fastify, { FastifyInstance } from 'fastify';
+import cors from '@fastify/cors';
+import jwt from '@fastify/jwt';
+import dotenv from 'dotenv';
+import { PrismaClient } from '@prisma/client';
+import { routes } from './routes';
+import { AppError } from './errors/AppError';
+import { WebPushSender } from './services/PushNotificationService';
+import { RecoveryEmailSender } from './services/PasswordRecoveryEmailService';
 
 dotenv.config();
 
-export async function buildApp() {
-  const app = Fastify({ logger: true });
+export interface BuildAppOptions {
+  prisma?: PrismaClient;
+  webPushSender?: WebPushSender;
+  recoveryEmailSender?: RecoveryEmailSender;
+  jwtSecret?: string;
+  logger?: boolean;
+}
 
-  app.setErrorHandler((error, request, reply) => {
-    reply.code(400).send({ message: error.message });
+export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyInstance> {
+  const app = Fastify({ logger: options.logger ?? process.env.NODE_ENV !== 'test' });
+
+  app.setErrorHandler((error, _request, reply) => {
+    if (error instanceof AppError) {
+      return reply.status(error.statusCode).send({ message: error.message });
+    }
+    const statusCode = (error as { statusCode?: number })?.statusCode;
+    const message = error instanceof Error ? error.message : 'Erro interno do servidor.';
+    return reply.status(statusCode && statusCode >= 400 ? statusCode : 500).send({ message });
   });
 
-  await app.register(cors);
-  await app.register(jwt, {
-    secret: process.env.JWT_SECRET as string,
+  await app.register(cors, {
+    origin: true,
+    methods: ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+    allowedHeaders: ['Content-Type', 'Authorization'],
   });
-  await app.register(routes);
+
+  const secret = options.jwtSecret || process.env.JWT_SECRET || 'dev-jwt-secret-change-in-prod';
+  await app.register(jwt, { secret });
+
+  await app.register(routes, {
+    prisma: options.prisma,
+    webPushSender: options.webPushSender,
+    recoveryEmailSender: options.recoveryEmailSender,
+  });
 
   return app;
 }
 
-// Modo local (npm run dev)
-if (process.env.NODE_ENV !== "production") {
+if (require.main === module && process.env.NODE_ENV !== 'production') {
   const start = async () => {
-    const app = await buildApp();
+    const app = await buildApp({ logger: true });
     try {
-      await app.listen({ port: 3333 });
-      console.log("🚀 Servidor rodando em http://localhost:3333");
+      const port = Number(process.env.PORT || 3333);
+      await app.listen({ port, host: '0.0.0.0' });
+      console.log(`Servidor rodando em http://localhost:${port}`);
     } catch (err) {
       console.error(err);
       process.exit(1);
@@ -37,9 +63,12 @@ if (process.env.NODE_ENV !== "production") {
   start();
 }
 
-// Modo serverless (Vercel)
+let cachedServerlessApp: FastifyInstance | null = null;
+
 export default async function handler(req: any, res: any) {
-  const app = await buildApp();
-  await app.ready();
-  app.server.emit("request", req, res);
+  if (!cachedServerlessApp) {
+    cachedServerlessApp = await buildApp({ logger: true });
+    await cachedServerlessApp.ready();
+  }
+  cachedServerlessApp.server.emit('request', req, res);
 }

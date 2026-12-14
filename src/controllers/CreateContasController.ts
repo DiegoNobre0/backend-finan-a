@@ -1,52 +1,50 @@
-import { FastifyRequest, FastifyReply } from 'fastify';
-import { CreateContasService } from '../services/CreateContasService'; // Use o seu serviço
+import { FastifyReply, FastifyRequest } from 'fastify';
+import { PrismaClient } from '@prisma/client';
+import prismaClient from '../prisma';
+import { CreateContasService } from '../services/CreateContasService';
+import { PushNotificationService } from '../services/PushNotificationService';
+import { getAuthContext } from '../types/auth';
 
-// Interface para o corpo da requisição
 interface ContaBody {
   descricao: string;
-  dataRegistro: string; // O JSON virá como string
+  dataRegistro: string;
   pagamento: boolean;
-  valorTotal: number; // MUDADO DE 'valor' PARA 'valorTotal'
+  valorTotal?: number;
+  valor?: number;
   categoria: string;
   tipoCadastro: string;
   isParcelado: boolean;
   parcelasTotal?: number;
+  responsavelScope?: string;
+  responsavelUserId?: string | null;
 }
 
-class CreateContaController {
+export class CreateContaController {
+  private createContaService: CreateContasService;
+
+  constructor(prisma: PrismaClient = prismaClient, pushService?: PushNotificationService) {
+    this.createContaService = new CreateContasService(prisma, pushService);
+  }
+
   public async handle(request: FastifyRequest, reply: FastifyReply) {
-    try {
-      // 1. Pegamos o ID do usuário
-      const { sub } = request.user as { sub: string };
-      
-      // 2. Pegamos os dados do corpo
-      const body = request.body as ContaBody;
+    const { userId, familyId } = getAuthContext(request);
+    const body = request.body as ContaBody;
 
-      // 3. Instanciamos o serviço
-      const createContaService = new CreateContasService();
+    const conta = await this.createContaService.execute({
+      descricao: body.descricao,
+      dataRegistro: body.dataRegistro,
+      pagamento: body.pagamento,
+      valorTotal: Number(body.valorTotal ?? body.valor),
+      categoria: body.categoria,
+      tipoCadastro: body.tipoCadastro,
+      isParcelado: Boolean(body.isParcelado),
+      parcelasTotal: body.parcelasTotal ? Number(body.parcelasTotal) : undefined,
+      responsavelScope: body.responsavelScope,
+      responsavelUserId: body.responsavelUserId,
+      userId,
+      familyId,
+    });
 
-      // 4. Executamos, combinando o body com o userId
-      //    e convertendo a data string para objeto Date
-      const conta = await createContaService.execute({
-        descricao: body.descricao,
-        dataRegistro: new Date(body.dataRegistro), // Convertendo string para Date
-        pagamento: body.pagamento,
-        valorTotal: body.valorTotal, // Usando valorTotal
-        categoria: body.categoria,
-        tipoCadastro: body.tipoCadastro,
-        isParcelado: body.isParcelado,
-        parcelasTotal: body.parcelasTotal,
-        userId: sub, // Adicionamos o ID do dono
-      });
-
-      return reply.status(201).send(conta);
-
-    } catch (error) {
-      // Tratamento de erro (caso 'new Date()' falhe ou outro erro ocorra)
-      const errorMessage = error instanceof Error ? error.message : 'Erro ao criar conta';
-      return reply.status(400).send({ message: errorMessage });
-    }
+    return reply.status(201).send(conta);
   }
 }
-
-export { CreateContaController };

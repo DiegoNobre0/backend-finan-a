@@ -1,43 +1,60 @@
-import prismaClient from "../prisma";
+import { PrismaClient } from '@prisma/client';
+import prismaClient from '../prisma';
+import { AppError } from '../errors/AppError';
+import { assertFamilyAccess } from '../utils/familyAuth';
+import { normalizeCalendarDate } from '../utils/dateUtils';
 
 interface UpdateTarefaRequest {
   tarefaId: string;
-  userId: string;
+  familyId: string;
   descricao?: string;
   dataVencimento?: Date | string | null;
   concluida?: boolean;
+  assignedToUserId?: string | null;
 }
 
-class UpdateTarefaService {
-  public async execute({ tarefaId, userId, ...dataToUpdate }: UpdateTarefaRequest) {
-    
-    // 1. Verifica se a tarefa pertence ao usuário
-    const tarefa = await prismaClient.tarefa.findUnique({
-      where: { id: tarefaId },
-    });
-    if (!tarefa) { throw new Error("Tarefa não encontrada."); }
-    if (tarefa.userId !== userId) { throw new Error("Não autorizado."); }
+export class UpdateTarefaService {
+  constructor(private prisma: PrismaClient = prismaClient) {}
 
-    // 2. Prepara os dados de atualização (converte data se necessário)
-    const data: {
-      descricao?: string;
-      dataVencimento?: Date | null;
-      concluida?: boolean;
-    } = {};
+  public async execute({ tarefaId, familyId, ...dataToUpdate }: UpdateTarefaRequest) {
+    const tarefa = await this.prisma.tarefa.findUnique({ where: { id: tarefaId } });
+    assertFamilyAccess(tarefa, familyId, 'Tarefa não encontrada.');
 
-    if (dataToUpdate.descricao !== undefined) data.descricao = dataToUpdate.descricao;
-    if (dataToUpdate.concluida !== undefined) data.concluida = dataToUpdate.concluida;
+    const data: Record<string, unknown> = {};
+    if (dataToUpdate.descricao !== undefined) {
+      const clean = dataToUpdate.descricao.trim();
+      if (!clean) throw new AppError('Descrição não pode ficar vazia.', 400);
+      data.descricao = clean;
+    }
+    if (dataToUpdate.concluida !== undefined) {
+      data.concluida = Boolean(dataToUpdate.concluida);
+    }
     if (dataToUpdate.dataVencimento !== undefined) {
-      data.dataVencimento = dataToUpdate.dataVencimento ? new Date(dataToUpdate.dataVencimento) : null;
+      data.dataVencimento = dataToUpdate.dataVencimento
+        ? normalizeCalendarDate(dataToUpdate.dataVencimento)
+        : null;
+    }
+    if (dataToUpdate.assignedToUserId !== undefined) {
+      if (dataToUpdate.assignedToUserId) {
+        const member = await this.prisma.user.findUnique({
+          where: { id: dataToUpdate.assignedToUserId },
+        });
+        assertFamilyAccess(member, familyId, 'Membro não pertence à família.');
+      }
+      data.assignedToUserId = dataToUpdate.assignedToUserId || null;
     }
 
-    // 3. Atualiza a tarefa
-    const tarefaAtualizada = await prismaClient.tarefa.update({
+    return this.prisma.tarefa.update({
       where: { id: tarefaId },
-      data: data,
+      data,
+      include: {
+        assignedTo: {
+          select: { id: true, name: true, displayName: true, avatarColor: true },
+        },
+        user: {
+          select: { id: true, name: true, displayName: true, avatarColor: true },
+        },
+      },
     });
-
-    return tarefaAtualizada;
   }
 }
-export { UpdateTarefaService };

@@ -1,5 +1,4 @@
 "use strict";
-// src/services/DeleteParcelamentoService.ts
 var __awaiter = (this && this.__awaiter) || function (thisArg, _arguments, P, generator) {
     function adopt(value) { return value instanceof P ? value : new P(function (resolve) { resolve(value); }); }
     return new (P || (P = Promise))(function (resolve, reject) {
@@ -15,33 +14,28 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.DeleteParcelamentoService = void 0;
 const prisma_1 = __importDefault(require("../prisma"));
+const AppError_1 = require("../errors/AppError");
+const familyAuth_1 = require("../utils/familyAuth");
 class DeleteParcelamentoService {
+    constructor(prisma = prisma_1.default) {
+        this.prisma = prisma;
+    }
     execute(_a) {
-        return __awaiter(this, arguments, void 0, function* ({ contaId, userId }) {
-            // 1. Busca a parcela informada para encontrar o idCompra
-            const parcela = yield prisma_1.default.conta.findUnique({
+        return __awaiter(this, arguments, void 0, function* ({ contaId, familyId }) {
+            const parcela = yield this.prisma.conta.findUnique({
                 where: { id: contaId },
-                select: { idCompra: true, userId: true } // Seleciona só o que precisamos
+                select: { idCompra: true, familyId: true },
             });
-            if (!parcela) {
-                throw new Error("Parcela não encontrada.");
+            (0, familyAuth_1.assertFamilyAccess)(parcela, familyId, 'Parcela não encontrada.');
+            if (!(parcela === null || parcela === void 0 ? void 0 : parcela.idCompra)) {
+                throw new AppError_1.AppError('Esta não é uma conta parcelada.', 400);
             }
-            // 2. VERIFICAÇÃO DE SEGURANÇA
-            if (parcela.userId !== userId) {
-                throw new Error("Não autorizado.");
-            }
-            // 3. Verifica se realmente era uma compra parcelada
-            if (!parcela.idCompra) {
-                throw new Error("Esta não é uma conta parcelada.");
-            }
-            // 4. Deleta TODAS as contas com o mesmo idCompra e userId
-            const resultado = yield prisma_1.default.conta.deleteMany({
+            const resultado = yield this.prisma.conta.deleteMany({
                 where: {
                     idCompra: parcela.idCompra,
-                    userId: userId // Segurança extra
+                    familyId,
                 },
             });
-            // resultado.count conterá o número de parcelas deletadas
             return { message: `${resultado.count} parcela(s) deletada(s) com sucesso.` };
         });
     }

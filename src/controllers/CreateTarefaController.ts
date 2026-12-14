@@ -1,30 +1,32 @@
-// src/controllers/CreateTarefaController.ts
-import { FastifyRequest, FastifyReply } from 'fastify';
+import { FastifyReply, FastifyRequest } from 'fastify';
+import { PrismaClient } from '@prisma/client';
+import prismaClient from '../prisma';
 import { CreateTarefaService } from '../services/CreateTarefaService';
+import { PushNotificationService } from '../services/PushNotificationService';
+import { getAuthContext } from '../types/auth';
 
-interface CreateTarefaBody {
-  descricao: string;
-  dataVencimento?: string | null;
-}
+export class CreateTarefaController {
+  private service: CreateTarefaService;
 
-class CreateTarefaController {
+  constructor(prisma: PrismaClient = prismaClient, pushService?: PushNotificationService) {
+    this.service = new CreateTarefaService(prisma, pushService);
+  }
+
   public async handle(request: FastifyRequest, reply: FastifyReply) {
-    const { sub } = request.user as { sub: string }; // Pega o userId do token
-    const { descricao, dataVencimento } = request.body as CreateTarefaBody;
+    const { userId, familyId } = getAuthContext(request);
+    const { descricao, dataVencimento, assignedToUserId } = request.body as {
+      descricao: string;
+      dataVencimento?: string | null;
+      assignedToUserId?: string | null;
+    };
 
-    const createTarefaService = new CreateTarefaService();
-
-    try {
-      const tarefa = await createTarefaService.execute({
-        descricao,
-        dataVencimento,
-        userId: sub,
-      });
-      return reply.status(201).send(tarefa);
-    } catch (error: any) {
-      return reply.status(400).send({ message: error.message || 'Erro ao criar tarefa.' });
-    }
+    const tarefa = await this.service.execute({
+      descricao,
+      dataVencimento,
+      assignedToUserId,
+      userId,
+      familyId,
+    });
+    return reply.status(201).send(tarefa);
   }
 }
-
-export { CreateTarefaController };

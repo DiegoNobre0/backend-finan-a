@@ -8,21 +8,28 @@ var __awaiter = (this && this.__awaiter) || function (thisArg, _arguments, P, ge
         step((generator = generator.apply(thisArg, _arguments || [])).next());
     });
 };
+var __importDefault = (this && this.__importDefault) || function (mod) {
+    return (mod && mod.__esModule) ? mod : { "default": mod };
+};
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.UpdateParcelamentoController = void 0;
+const prisma_1 = __importDefault(require("../prisma"));
 const UpdateParcelamentoService_1 = require("../services/UpdateParcelamentoService");
+const auth_1 = require("../types/auth");
 class UpdateParcelamentoController {
+    constructor(prisma = prisma_1.default) {
+        this.service = new UpdateParcelamentoService_1.UpdateParcelamentoService(prisma);
+    }
     handle(request, reply) {
         return __awaiter(this, void 0, void 0, function* () {
-            const { sub } = request.user; // ID do usuário
-            const { id } = request.params; // ID da parcela clicada
-            const { descricao, categoria } = request.body; // Dados do corpo
-            const updateParcelamentoService = new UpdateParcelamentoService_1.UpdateParcelamentoService();
-            const result = yield updateParcelamentoService.execute({
+            const { familyId } = (0, auth_1.getAuthContext)(request);
+            const { id } = request.params;
+            const { descricao, categoria } = request.body;
+            const result = yield this.service.execute({
                 contaId: id,
-                userId: sub,
+                familyId,
                 descricao,
-                categoria
+                categoria,
             });
             return reply.send(result);
         });

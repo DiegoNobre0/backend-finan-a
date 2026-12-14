@@ -1,20 +1,19 @@
-// src/controllers/ListTarefasController.ts
-import { FastifyRequest, FastifyReply } from 'fastify';
+import { FastifyReply, FastifyRequest } from 'fastify';
+import { PrismaClient } from '@prisma/client';
+import prismaClient from '../prisma';
 import { ListTarefasService } from '../services/ListTarefasService';
+import { getAuthContext } from '../types/auth';
 
-class ListTarefasController {
+export class ListTarefasController {
+  private service: ListTarefasService;
+
+  constructor(prisma: PrismaClient = prismaClient) {
+    this.service = new ListTarefasService(prisma);
+  }
+
   public async handle(request: FastifyRequest, reply: FastifyReply) {
-    const { sub } = request.user as { sub: string }; // Pega o userId do token
-
-    const listTarefasService = new ListTarefasService();
-
-    try {
-      const tarefas = await listTarefasService.execute({ userId: sub });
-      return reply.send(tarefas);
-    } catch (error: any) {
-      return reply.status(500).send({ message: error.message || 'Erro ao listar tarefas.' });
-    }
+    const { familyId } = getAuthContext(request);
+    const tarefas = await this.service.execute({ familyId });
+    return reply.send(tarefas);
   }
 }
-
-export { ListTarefasController };

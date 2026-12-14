@@ -1,5 +1,4 @@
 "use strict";
-// 1. Mudei o import para ser consistente com os outros serviços
 var __awaiter = (this && this.__awaiter) || function (thisArg, _arguments, P, generator) {
     function adopt(value) { return value instanceof P ? value : new P(function (resolve) { resolve(value); }); }
     return new (P || (P = Promise))(function (resolve, reject) {
@@ -16,58 +15,146 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.CreateContasService = void 0;
 const crypto_1 = __importDefault(require("crypto"));
 const prisma_1 = __importDefault(require("../prisma"));
+const AppError_1 = require("../errors/AppError");
+const dateUtils_1 = require("../utils/dateUtils");
+const familyAuth_1 = require("../utils/familyAuth");
+const OrcamentoService_1 = require("./OrcamentoService");
 class CreateContasService {
-    execute(_a) {
-        return __awaiter(this, arguments, void 0, function* ({ descricao, dataRegistro, pagamento, isParcelado, valorTotal, categoria, tipoCadastro, parcelasTotal = 1, userId // 3. ADICIONADO: Recebendo o userId
-         }) {
-            if (!userId) {
-                throw new Error("ID do usuário é obrigatório.");
+    constructor(prisma = prisma_1.default, pushService) {
+        this.prisma = prisma;
+        this.pushService = pushService;
+    }
+    execute(input) {
+        return __awaiter(this, void 0, void 0, function* () {
+            const { descricao, dataRegistro, pagamento, isParcelado, valorTotal, categoria, tipoCadastro, parcelasTotal = 1, responsavelScope = 'CASA', responsavelUserId, userId, familyId, } = input;
+            const cleanDesc = descricao === null || descricao === void 0 ? void 0 : descricao.trim();
+            if (!cleanDesc)
+                throw new AppError_1.AppError('Descrição é obrigatória.', 400);
+            if (!valorTotal || valorTotal <= 0)
+                throw new AppError_1.AppError('Valor deve ser maior que zero.', 400);
+            if (!['INCOME', 'EXPENSE'].includes(tipoCadastro)) {
+                throw new AppError_1.AppError('Tipo de cadastro deve ser INCOME ou EXPENSE.', 400);
             }
-            if (parcelasTotal > 1) {
-                const valorParcela = parseFloat((valorTotal / parcelasTotal).toFixed(2));
-                let parcelas = [];
+            const baseDate = (0, dateUtils_1.normalizeCalendarDate)(dataRegistro);
+            const scope = responsavelScope === 'INDIVIDUAL' ? 'INDIVIDUAL' : 'CASA';
+            const resolvedRespUserId = scope === 'INDIVIDUAL' ? responsavelUserId || userId : null;
+            if (resolvedRespUserId) {
+                const member = yield this.prisma.user.findUnique({ where: { id: resolvedRespUserId } });
+                (0, familyAuth_1.assertFamilyAccess)(member, familyId, 'Responsável não pertence à família.');
+            }
+            const actor = yield this.prisma.user.findUnique({
+                where: { id: userId },
+                select: { displayName: true, name: true },
+            });
+            const actorName = (actor === null || actor === void 0 ? void 0 : actor.displayName) || (actor === null || actor === void 0 ? void 0 : actor.name) || 'Alguém';
+            const includeRelations = {
+                responsavelUser: {
+                    select: { id: true, name: true, displayName: true, avatarColor: true },
+                },
+                user: {
+                    select: { id: true, name: true, displayName: true, avatarColor: true },
+                },
+            };
+            if (isParcelado && parcelasTotal > 1) {
+                const totalParcelas = Math.round(parcelasTotal);
+                const baseParcela = parseFloat((valorTotal / totalParcelas).toFixed(2));
+                const somaParcial = parseFloat((baseParcela * (totalParcelas - 1)).toFixed(2));
+                const ultimaParcela = parseFloat((valorTotal - somaParcial).toFixed(2));
                 const idCompra = crypto_1.default.randomUUID();
-                for (let i = 0; i < parcelasTotal; i++) {
-                    const dataParcela = new Date(dataRegistro);
-                    dataParcela.setMonth(dataParcela.getMonth() + i);
-                    dataParcela.setDate(3); // (Sua lógica de travar no dia 03)
-                    // 4. Mudei de 'prismaClient' para 'prisma'
-                    const parcela = yield prisma_1.default.conta.create({
+                const parcelas = [];
+                for (let i = 0; i < totalParcelas; i++) {
+                    const dataParcela = (0, dateUtils_1.addMonthsPreservingDay)(baseDate, i);
+                    const valorParcela = i === totalParcelas - 1 ? ultimaParcela : baseParcela;
+                    const parcela = yield this.prisma.conta.create({
                         data: {
-                            descricao: `${descricao} (Parcela ${i + 1}/${parcelasTotal})`,
+                            descricao: `${cleanDesc} (Parcela ${i + 1}/${totalParcelas})`,
                             dataRegistro: dataParcela,
-                            pagamento: false,
-                            valor: valorParcela, // 'valor' é o nome do campo no DB
-                            categoria,
-                            isParcelado,
+                            pagamento: i === 0 ? Boolean(pagamento) : false,
+                            valor: valorParcela,
+                            categoria: categoria || 'Outros',
+                            isParcelado: true,
                             tipoCadastro,
                             parcelaAtual: i + 1,
-                            parcelasTotal: parcelasTotal,
+                            parcelasTotal: totalParcelas,
                             idCompra,
-                            userId: userId // 5. ADICIONADO: Salvando o dono
-                        }
+                            competenciaMes: (0, dateUtils_1.getCompetenciaMes)(dataParcela),
+                            responsavelScope: scope,
+                            responsavelUserId: resolvedRespUserId,
+                            userId,
+                            familyId,
+                        },
+                        include: includeRelations,
                     });
                     parcelas.push(parcela);
                 }
+                yield this.dispatchSideEffects({
+                    familyId,
+                    userId,
+                    actorName,
+                    tipoCadastro,
+                    descricao: `${cleanDesc} (${totalParcelas}x)`,
+                    valorReferencia: valorTotal,
+                    valorPrimeiraParcela: baseParcela,
+                    categoria: categoria || 'Outros',
+                    mes: (0, dateUtils_1.getCompetenciaMes)(baseDate),
+                });
                 return parcelas;
             }
-            // Se for uma conta única (não parcelada)
-            const conta = yield prisma_1.default.conta.create({
+            const competenciaMes = (0, dateUtils_1.getCompetenciaMes)(baseDate);
+            const conta = yield this.prisma.conta.create({
                 data: {
-                    descricao,
-                    dataRegistro,
-                    pagamento,
-                    valor: valorTotal, // 'valor' é o nome do campo no DB
-                    categoria,
-                    isParcelado,
+                    descricao: cleanDesc,
+                    dataRegistro: baseDate,
+                    pagamento: Boolean(pagamento),
+                    valor: valorTotal,
+                    categoria: categoria || 'Outros',
+                    isParcelado: false,
                     tipoCadastro,
                     parcelaAtual: null,
                     parcelasTotal: null,
                     idCompra: null,
-                    userId: userId // 6. ADICIONADO: Salvando o dono
-                }
+                    competenciaMes,
+                    responsavelScope: scope,
+                    responsavelUserId: resolvedRespUserId,
+                    userId,
+                    familyId,
+                },
+                include: includeRelations,
+            });
+            yield this.dispatchSideEffects({
+                familyId,
+                userId,
+                actorName,
+                tipoCadastro,
+                descricao: cleanDesc,
+                valorReferencia: valorTotal,
+                valorPrimeiraParcela: valorTotal,
+                categoria: categoria || 'Outros',
+                mes: competenciaMes,
             });
             return conta;
+        });
+    }
+    dispatchSideEffects(params) {
+        return __awaiter(this, void 0, void 0, function* () {
+            try {
+                if (this.pushService) {
+                    const acao = params.tipoCadastro === 'INCOME' ? 'lançou receita' : 'lançou despesa';
+                    yield this.pushService.notifyPartner(params.familyId, params.userId, {
+                        title: `${params.actorName} ${acao}`,
+                        body: `${params.descricao} • ${(0, familyAuth_1.formatBRL)(params.valorReferencia)}`,
+                        url: '/tabs/lancamentos',
+                        tag: `new-conta-${Date.now()}`,
+                    });
+                }
+                if (params.tipoCadastro === 'EXPENSE' && this.pushService) {
+                    const orcamentoService = new OrcamentoService_1.OrcamentoService(this.prisma, this.pushService);
+                    yield orcamentoService.checkThresholdAndNotify(params.familyId, params.categoria, params.mes, params.valorPrimeiraParcela);
+                }
+            }
+            catch (err) {
+                console.error('Erro em efeitos colaterais de notificação:', err);
+            }
         });
     }
 }

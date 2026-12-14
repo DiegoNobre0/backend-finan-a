@@ -1,30 +1,34 @@
-// src/controllers/GetSaldoEvolucaoController.ts
-import { FastifyRequest, FastifyReply } from 'fastify';
+import { FastifyReply, FastifyRequest } from 'fastify';
+import { PrismaClient } from '@prisma/client';
+import prismaClient from '../prisma';
 import { GetSaldoEvolucaoService } from '../services/GetSaldoEvolucaoService';
+import { getAuthContext } from '../types/auth';
 
-// Interface para validar os query parameters
 interface SaldoQuery {
   startDate?: string;
   endDate?: string;
+  responsavelScope?: string;
+  responsavelUserId?: string;
 }
 
-class GetSaldoEvolucaoController {
+export class GetSaldoEvolucaoController {
+  private service: GetSaldoEvolucaoService;
+
+  constructor(prisma: PrismaClient = prismaClient) {
+    this.service = new GetSaldoEvolucaoService(prisma);
+  }
+
   public async handle(request: FastifyRequest, reply: FastifyReply) {
-    
-    const { sub } = request.user as { sub: string }; // ID do usuário
-    // Pega as datas dos query parameters (ex: /saldo-evolucao?startDate=...&endDate=...)
-    const { startDate, endDate } = request.query as SaldoQuery; 
+    const { familyId } = getAuthContext(request);
+    const { startDate, endDate, responsavelScope, responsavelUserId } = request.query as SaldoQuery;
 
-    const getSaldoEvolucaoService = new GetSaldoEvolucaoService();
-
-    try {
-      const saldoEvolucao = await getSaldoEvolucaoService.execute({ userId: sub, startDate, endDate });
-      return reply.send(saldoEvolucao);
-    } catch (error) {
-      const message = error instanceof Error ? error.message : 'Erro ao buscar evolução do saldo';
-      return reply.status(400).send({ message });
-    }
+    const saldoEvolucao = await this.service.execute({
+      familyId,
+      startDate,
+      endDate,
+      responsavelScope,
+      responsavelUserId,
+    });
+    return reply.send(saldoEvolucao);
   }
 }
-
-export { GetSaldoEvolucaoController };

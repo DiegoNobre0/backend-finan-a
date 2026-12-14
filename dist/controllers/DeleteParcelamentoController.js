@@ -8,16 +8,23 @@ var __awaiter = (this && this.__awaiter) || function (thisArg, _arguments, P, ge
         step((generator = generator.apply(thisArg, _arguments || [])).next());
     });
 };
+var __importDefault = (this && this.__importDefault) || function (mod) {
+    return (mod && mod.__esModule) ? mod : { "default": mod };
+};
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.DeleteParcelamentoController = void 0;
+const prisma_1 = __importDefault(require("../prisma"));
 const DeleteParcelamentoService_1 = require("../services/DeleteParcelamentoService");
+const auth_1 = require("../types/auth");
 class DeleteParcelamentoController {
+    constructor(prisma = prisma_1.default) {
+        this.service = new DeleteParcelamentoService_1.DeleteParcelamentoService(prisma);
+    }
     handle(request, reply) {
         return __awaiter(this, void 0, void 0, function* () {
-            const { sub } = request.user; // ID do usuário
-            const { id } = request.params; // ID da parcela clicada
-            const deleteParcelamentoService = new DeleteParcelamentoService_1.DeleteParcelamentoService();
-            const result = yield deleteParcelamentoService.execute({ contaId: id, userId: sub });
+            const { familyId } = (0, auth_1.getAuthContext)(request);
+            const { id } = request.params;
+            const result = yield this.service.execute({ contaId: id, familyId });
             return reply.send(result);
         });
     }

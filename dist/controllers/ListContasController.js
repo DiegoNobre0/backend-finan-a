@@ -8,18 +8,28 @@ var __awaiter = (this && this.__awaiter) || function (thisArg, _arguments, P, ge
         step((generator = generator.apply(thisArg, _arguments || [])).next());
     });
 };
+var __importDefault = (this && this.__importDefault) || function (mod) {
+    return (mod && mod.__esModule) ? mod : { "default": mod };
+};
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.ListContasController = void 0;
+const prisma_1 = __importDefault(require("../prisma"));
 const ListContasService_1 = require("../services/ListContasService");
+const auth_1 = require("../types/auth");
 class ListContasController {
+    constructor(prisma = prisma_1.default) {
+        this.service = new ListContasService_1.ListContasService(prisma);
+    }
     handle(request, reply) {
         return __awaiter(this, void 0, void 0, function* () {
-            // 1. Pegamos o ID do usuário (subject 'sub') de dentro do token
-            const { sub } = request.user;
-            // 2. Instanciamos o serviço
-            const listContasService = new ListContasService_1.ListContasService();
-            // 3. Executamos o serviço, passando o ID do usuário
-            const contas = yield listContasService.execute({ userId: sub });
+            const { familyId } = (0, auth_1.getAuthContext)(request);
+            const { responsavelScope, responsavelUserId, mes } = request.query;
+            const contas = yield this.service.execute({
+                familyId,
+                responsavelScope,
+                responsavelUserId,
+                mes,
+            });
             return reply.send(contas);
         });
     }

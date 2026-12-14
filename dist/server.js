@@ -16,31 +16,44 @@ exports.buildApp = buildApp;
 exports.default = handler;
 const fastify_1 = __importDefault(require("fastify"));
 const cors_1 = __importDefault(require("@fastify/cors"));
-const routes_1 = require("./routes");
-const dotenv_1 = __importDefault(require("dotenv"));
 const jwt_1 = __importDefault(require("@fastify/jwt"));
+const dotenv_1 = __importDefault(require("dotenv"));
+const routes_1 = require("./routes");
+const AppError_1 = require("./errors/AppError");
 dotenv_1.default.config();
 function buildApp() {
-    return __awaiter(this, void 0, void 0, function* () {
-        const app = (0, fastify_1.default)({ logger: true });
-        app.setErrorHandler((error, request, reply) => {
-            reply.code(400).send({ message: error.message });
+    return __awaiter(this, arguments, void 0, function* (options = {}) {
+        var _a;
+        const app = (0, fastify_1.default)({ logger: (_a = options.logger) !== null && _a !== void 0 ? _a : process.env.NODE_ENV !== 'test' });
+        app.setErrorHandler((error, _request, reply) => {
+            if (error instanceof AppError_1.AppError) {
+                return reply.status(error.statusCode).send({ message: error.message });
+            }
+            const statusCode = error === null || error === void 0 ? void 0 : error.statusCode;
+            const message = error instanceof Error ? error.message : 'Erro interno do servidor.';
+            return reply.status(statusCode && statusCode >= 400 ? statusCode : 500).send({ message });
         });
-        yield app.register(cors_1.default);
-        yield app.register(jwt_1.default, {
-            secret: process.env.JWT_SECRET,
+        yield app.register(cors_1.default, {
+            origin: true,
+            methods: ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+            allowedHeaders: ['Content-Type', 'Authorization'],
         });
-        yield app.register(routes_1.routes);
+        const secret = options.jwtSecret || process.env.JWT_SECRET || 'dev-jwt-secret-change-in-prod';
+        yield app.register(jwt_1.default, { secret });
+        yield app.register(routes_1.routes, {
+            prisma: options.prisma,
+            webPushSender: options.webPushSender,
+        });
         return app;
     });
 }
-// Modo local (npm run dev)
-if (process.env.NODE_ENV !== "production") {
+if (require.main === module && process.env.NODE_ENV !== 'production') {
     const start = () => __awaiter(void 0, void 0, void 0, function* () {
-        const app = yield buildApp();
+        const app = yield buildApp({ logger: true });
         try {
-            yield app.listen({ port: 3333 });
-            console.log("🚀 Servidor rodando em http://localhost:3333");
+            const port = Number(process.env.PORT || 3333);
+            yield app.listen({ port, host: '0.0.0.0' });
+            console.log(`Servidor rodando em http://localhost:${port}`);
         }
         catch (err) {
             console.error(err);
@@ -49,11 +62,13 @@ if (process.env.NODE_ENV !== "production") {
     });
     start();
 }
-// Modo serverless (Vercel)
+let cachedServerlessApp = null;
 function handler(req, res) {
     return __awaiter(this, void 0, void 0, function* () {
-        const app = yield buildApp();
-        yield app.ready();
-        app.server.emit("request", req, res);
+        if (!cachedServerlessApp) {
+            cachedServerlessApp = yield buildApp({ logger: true });
+            yield cachedServerlessApp.ready();
+        }
+        cachedServerlessApp.server.emit('request', req, res);
     });
 }

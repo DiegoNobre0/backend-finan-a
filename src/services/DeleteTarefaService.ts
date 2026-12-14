@@ -1,25 +1,20 @@
-// src/services/DeleteTarefaService.ts
-import prismaClient from "../prisma";
+import { PrismaClient } from '@prisma/client';
+import prismaClient from '../prisma';
+import { assertFamilyAccess } from '../utils/familyAuth';
 
 interface DeleteTarefaRequest {
   tarefaId: string;
-  userId: string;
+  familyId: string;
 }
 
-class DeleteTarefaService {
-  public async execute({ tarefaId, userId }: DeleteTarefaRequest) {
-    const tarefa = await prismaClient.tarefa.findUnique({
-      where: { id: tarefaId },
-    });
+export class DeleteTarefaService {
+  constructor(private prisma: PrismaClient = prismaClient) {}
 
-    if (!tarefa) { throw new Error("Tarefa não encontrada."); }
-    if (tarefa.userId !== userId) { throw new Error("Não autorizado."); }
+  public async execute({ tarefaId, familyId }: DeleteTarefaRequest) {
+    const tarefa = await this.prisma.tarefa.findUnique({ where: { id: tarefaId } });
+    assertFamilyAccess(tarefa, familyId, 'Tarefa não encontrada.');
 
-    await prismaClient.tarefa.delete({
-      where: { id: tarefaId },
-    });
-    
-    return { message: "Tarefa deletada com sucesso." };
+    await this.prisma.tarefa.delete({ where: { id: tarefaId } });
+    return { message: 'Tarefa deletada com sucesso.' };
   }
 }
-export { DeleteTarefaService };

@@ -1,20 +1,30 @@
-import { FastifyRequest, FastifyReply } from 'fastify';
+import { FastifyReply, FastifyRequest } from 'fastify';
+import { PrismaClient } from '@prisma/client';
+import prismaClient from '../prisma';
 import { ListContasService } from '../services/ListContasService';
+import { getAuthContext } from '../types/auth';
 
-class ListContasController {
+export class ListContasController {
+  private service: ListContasService;
+
+  constructor(prisma: PrismaClient = prismaClient) {
+    this.service = new ListContasService(prisma);
+  }
+
   public async handle(request: FastifyRequest, reply: FastifyReply) {
-    
-    // 1. Pegamos o ID do usuário (subject 'sub') de dentro do token
-    const { sub } = request.user as { sub: string };
+    const { familyId } = getAuthContext(request);
+    const { responsavelScope, responsavelUserId, mes } = request.query as {
+      responsavelScope?: string;
+      responsavelUserId?: string;
+      mes?: string;
+    };
 
-    // 2. Instanciamos o serviço
-    const listContasService = new ListContasService();
-
-    // 3. Executamos o serviço, passando o ID do usuário
-    const contas = await listContasService.execute({ userId: sub });
-
+    const contas = await this.service.execute({
+      familyId,
+      responsavelScope,
+      responsavelUserId,
+      mes,
+    });
     return reply.send(contas);
   }
 }
-
-export { ListContasController };

@@ -1,37 +1,37 @@
-import { FastifyRequest, FastifyReply } from "fastify";
-import { UpdateContasService } from "../services/EditContaService";
+import { FastifyReply, FastifyRequest } from 'fastify';
+import { PrismaClient } from '@prisma/client';
+import prismaClient from '../prisma';
+import { UpdateContasService } from '../services/EditContaService';
+import { PushNotificationService } from '../services/PushNotificationService';
+import { getAuthContext } from '../types/auth';
 
+export class EditContaController {
+  private service: UpdateContasService;
 
-class EditContaController  {
-    async handle(request: FastifyRequest, reply: FastifyReply) {
-        const { id } = request.params as { id: string }; // Obtém o ID da conta pelos parâmetros da rota
-        const { descricao, dataRegistro, pagamento, valor, categoria, tipoCadastro } = request.body as {
-            descricao?: string;
-            dataRegistro?: Date;
-            pagamento?: boolean;
-            valor?: number;
-            categoria?: string;
-            tipoCadastro?: string;
-        };
+  constructor(prisma: PrismaClient = prismaClient, pushService?: PushNotificationService) {
+    this.service = new UpdateContasService(prisma, pushService);
+  }
 
-        const updateContasService = new UpdateContasService();
+  public async handle(request: FastifyRequest, reply: FastifyReply) {
+    const { familyId } = getAuthContext(request);
+    const { id } = request.params as { id: string };
+    const body = request.body as {
+      descricao?: string;
+      dataRegistro?: Date | string;
+      pagamento?: boolean;
+      valor?: number;
+      categoria?: string;
+      tipoCadastro?: string;
+      responsavelScope?: string;
+      responsavelUserId?: string | null;
+    };
 
-        try {
-            const updatedConta = await updateContasService.execute({
-                id,
-                descricao,
-                dataRegistro,
-                pagamento,
-                valor,
-                categoria,
-                tipoCadastro
-            });
+    const updatedConta = await this.service.execute({
+      id,
+      familyId,
+      ...body,
+    });
 
-            return reply.status(200).send(updatedConta);
-        } catch (error: any) {
-            return reply.status(400).send({ message: error.message });
-        }
-    }
+    return reply.status(200).send(updatedConta);
+  }
 }
-
-export { EditContaController  };

@@ -1,43 +1,30 @@
-// src/services/TogglePagamentoService.ts
-
-import prismaClient from "../prisma";
-
+import { PrismaClient } from '@prisma/client';
+import prismaClient from '../prisma';
+import { assertFamilyAccess } from '../utils/familyAuth';
 
 interface TogglePagamentoRequest {
-  id: string;      // ID da conta
-  userId: string;  // ID do usuário (para segurança)
+  id: string;
+  familyId: string;
 }
 
-class TogglePagamentoService {
-  public async execute({ id, userId }: TogglePagamentoRequest) {
-    
-    // 1. Busca a conta
-    const conta = await prismaClient.conta.findUnique({
-      where: { id: id },
-    });
+export class TogglePagamentoService {
+  constructor(private prisma: PrismaClient = prismaClient) {}
 
-    if (!conta) {
-      throw new Error("Conta não encontrada.");
-    }
+  public async execute({ id, familyId }: TogglePagamentoRequest) {
+    const conta = await this.prisma.conta.findUnique({ where: { id } });
+    assertFamilyAccess(conta, familyId, 'Conta não encontrada.');
 
-    // 2. VERIFICAÇÃO DE SEGURANÇA
-    if (conta.userId !== userId) {
-      throw new Error("Não autorizado.");
-    }
-
-    // 3. Inverte o status de pagamento
-    const novoStatusPagamento = !conta.pagamento;
-
-    // 4. Atualiza APENAS o campo 'pagamento' no banco
-    const contaAtualizada = await prismaClient.conta.update({
-      where: { id: id },
-      data: {
-        pagamento: novoStatusPagamento,
+    return this.prisma.conta.update({
+      where: { id },
+      data: { pagamento: !conta!.pagamento },
+      include: {
+        responsavelUser: {
+          select: { id: true, name: true, displayName: true, avatarColor: true },
+        },
+        user: {
+          select: { id: true, name: true, displayName: true, avatarColor: true },
+        },
       },
     });
-
-    return contaAtualizada;
   }
 }
-
-export { TogglePagamentoService };

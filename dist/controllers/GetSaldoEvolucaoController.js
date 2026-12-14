@@ -8,24 +8,30 @@ var __awaiter = (this && this.__awaiter) || function (thisArg, _arguments, P, ge
         step((generator = generator.apply(thisArg, _arguments || [])).next());
     });
 };
+var __importDefault = (this && this.__importDefault) || function (mod) {
+    return (mod && mod.__esModule) ? mod : { "default": mod };
+};
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.GetSaldoEvolucaoController = void 0;
+const prisma_1 = __importDefault(require("../prisma"));
 const GetSaldoEvolucaoService_1 = require("../services/GetSaldoEvolucaoService");
+const auth_1 = require("../types/auth");
 class GetSaldoEvolucaoController {
+    constructor(prisma = prisma_1.default) {
+        this.service = new GetSaldoEvolucaoService_1.GetSaldoEvolucaoService(prisma);
+    }
     handle(request, reply) {
         return __awaiter(this, void 0, void 0, function* () {
-            const { sub } = request.user; // ID do usuário
-            // Pega as datas dos query parameters (ex: /saldo-evolucao?startDate=...&endDate=...)
-            const { startDate, endDate } = request.query;
-            const getSaldoEvolucaoService = new GetSaldoEvolucaoService_1.GetSaldoEvolucaoService();
-            try {
-                const saldoEvolucao = yield getSaldoEvolucaoService.execute({ userId: sub, startDate, endDate });
-                return reply.send(saldoEvolucao);
-            }
-            catch (error) {
-                const message = error instanceof Error ? error.message : 'Erro ao buscar evolução do saldo';
-                return reply.status(400).send({ message });
-            }
+            const { familyId } = (0, auth_1.getAuthContext)(request);
+            const { startDate, endDate, responsavelScope, responsavelUserId } = request.query;
+            const saldoEvolucao = yield this.service.execute({
+                familyId,
+                startDate,
+                endDate,
+                responsavelScope,
+                responsavelUserId,
+            });
+            return reply.send(saldoEvolucao);
         });
     }
 }

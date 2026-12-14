@@ -1,63 +1,58 @@
-// src/services/UpdateParcelamentoService.ts
-
-import prismaClient from "../prisma";
+import { PrismaClient } from '@prisma/client';
+import prismaClient from '../prisma';
+import { AppError } from '../errors/AppError';
+import { assertFamilyAccess } from '../utils/familyAuth';
 
 interface UpdateParcelamentoRequest {
-  contaId: string;    // ID de QUALQUER parcela da compra
-  userId: string;     // ID do usuário
-  descricao?: string; // Novos dados (opcionais)
+  contaId: string;
+  familyId: string;
+  descricao?: string;
   categoria?: string;
 }
 
-class UpdateParcelamentoService {
-  public async execute({ contaId, userId, descricao, categoria }: UpdateParcelamentoRequest) {
-    
-    const parcela = await prismaClient.conta.findUnique({
+export class UpdateParcelamentoService {
+  constructor(private prisma: PrismaClient = prismaClient) {}
+
+  public async execute({ contaId, familyId, descricao, categoria }: UpdateParcelamentoRequest) {
+    const parcela = await this.prisma.conta.findUnique({
       where: { id: contaId },
-      select: { idCompra: true, userId: true, parcelasTotal: true, parcelaAtual: true, descricao: true } 
+      select: { idCompra: true, familyId: true },
     });
 
-    if (!parcela || !parcela.idCompra) {
-      throw new Error("Parcela ou compra parcelada não encontrada.");
+    assertFamilyAccess(parcela, familyId, 'Parcela não encontrada.');
+    if (!parcela?.idCompra) {
+      throw new AppError('Esta não é uma compra parcelada.', 400);
     }
-    if (parcela.userId !== userId) {
-      throw new Error("Não autorizado.");
-    }
-
-    // Monta o objeto de dados a serem atualizados
-    const dataToUpdate: { descricao?: string; categoria?: string } = {};
-    
-    // Atualiza a descrição MANTENDO o sufixo (Parcela X/Y)
-    if (descricao) {
-        // Remove o sufixo antigo (se houver) antes de adicionar o novo
-        const baseDescricaoAntiga = parcela.descricao.replace(/\s*\(Parcela \d+\/\d+\)$/, ''); 
-        // Usa a nova descrição base + sufixo atual da parcela
-        // ATENÇÃO: Isso atualiza TODAS as parcelas com a MESMA nova descrição base,
-        // mas o número da parcela (X/Y) individual NÃO MUDA aqui.
-        // A atualização real do texto da descrição com (Parcela X/Y) precisaria ser feita individualmente
-        // ou ajustada. Por simplicidade, vamos atualizar a descrição base para todas.
-         dataToUpdate.descricao = descricao; // Atualiza a descrição base para todas as parcelas
-    }
-    if (categoria) {
-      dataToUpdate.categoria = categoria;
+    if (!descricao && !categoria) {
+      throw new AppError('Nenhum dado fornecido para atualização.', 400);
     }
 
-    if (Object.keys(dataToUpdate).length === 0) {
-        throw new Error("Nenhum dado fornecido para atualização.");
-    }
-
-    // Atualiza TODAS as contas com o mesmo idCompra e userId
-    const resultado = await prismaClient.conta.updateMany({
-      where: { 
-        idCompra: parcela.idCompra,
-        userId: userId
-      },
-      data: dataToUpdate
+    const parcelasDaCompra = await this.prisma.conta.findMany({
+      where: { idCompra: parcela.idCompra, familyId },
+      select: { id: true, parcelaAtual: true, parcelasTotal: true },
     });
 
-    // Retorna uma mensagem ou as contas atualizadas (buscar novamente seria mais preciso)
-     return { message: `Dados de ${resultado.count} parcela(s) atualizados.` };
+    const cleanBase = descricao?.trim().replace(/\s*\(Parcela \d+\/\d+\)$/, '');
+
+    await Promise.all(
+      parcelasDaCompra.map((item) =>
+        this.prisma.conta.update({
+          where: { id: item.id },
+          data: {
+            ...(cleanBase
+              ? {
+                  descricao:
+                    item.parcelaAtual && item.parcelasTotal
+                      ? `${cleanBase} (Parcela ${item.parcelaAtual}/${item.parcelasTotal})`
+                      : cleanBase,
+                }
+              : {}),
+            ...(categoria ? { categoria } : {}),
+          },
+        })
+      )
+    );
+
+    return { message: `Dados de ${parcelasDaCompra.length} parcela(s) atualizados.` };
   }
 }
-
-export { UpdateParcelamentoService };

@@ -1,33 +1,25 @@
-import prismaClient from "../prisma";
+import { PrismaClient } from '@prisma/client';
+import prismaClient from '../prisma';
+import { AppError } from '../errors/AppError';
+import { assertFamilyAccess } from '../utils/familyAuth';
 
 interface DeleteContaProps {
-    id: string;
+  id: string;
+  familyId: string;
 }
 
-class DeleteContaService {
-    async execute({ id }: DeleteContaProps) {
-        if (!id) {
-            throw new Error("ID é obrigatório.");  // Mensagem mais específica
-        }
+export class DeleteContaService {
+  constructor(private prisma: PrismaClient = prismaClient) {}
 
-        const findConta = await prismaClient.conta.findUnique({
-            where: {
-                id: id,
-            },
-        });
-
-        if (!findConta) {
-            throw new Error("Conta não encontrada");
-        }
-
-        await prismaClient.conta.delete({
-            where: {
-                id: findConta.id,
-            },
-        });
-
-        return { message: "Conta excluída com sucesso!" };
+  public async execute({ id, familyId }: DeleteContaProps) {
+    if (!id) {
+      throw new AppError('ID é obrigatório.', 400);
     }
-}
 
-export { DeleteContaService };
+    const findConta = await this.prisma.conta.findUnique({ where: { id } });
+    assertFamilyAccess(findConta, familyId, 'Conta não encontrada.');
+
+    await this.prisma.conta.delete({ where: { id } });
+    return { message: 'Conta excluída com sucesso!' };
+  }
+}
