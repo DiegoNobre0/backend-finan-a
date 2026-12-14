@@ -13,10 +13,12 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
 };
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.UserService = void 0;
+const crypto_1 = __importDefault(require("crypto"));
 const bcryptjs_1 = require("bcryptjs");
 const prisma_1 = __importDefault(require("../prisma"));
 const AppError_1 = require("../errors/AppError");
 const FamilyService_1 = require("./FamilyService");
+const PasswordRecoveryEmailService_1 = require("./PasswordRecoveryEmailService");
 const USER_PUBLIC_SELECT = {
     id: true,
     email: true,
@@ -44,9 +46,13 @@ const USER_PUBLIC_SELECT = {
         },
     },
 };
+function hashResetCode(code) {
+    return crypto_1.default.createHash('sha256').update(code.trim()).digest('hex');
+}
 class UserService {
-    constructor(prisma = prisma_1.default) {
+    constructor(prisma = prisma_1.default, recoveryEmailSender = new PasswordRecoveryEmailService_1.PasswordRecoveryEmailService()) {
         this.prisma = prisma;
+        this.recoveryEmailSender = recoveryEmailSender;
     }
     login(_a) {
         return __awaiter(this, arguments, void 0, function* ({ identifier, name, password }) {
@@ -118,7 +124,7 @@ class UserService {
                 createdFamilyId = createdFamily.id;
             }
             try {
-                const user = yield this.prisma.user.create({
+                return yield this.prisma.user.create({
                     data: {
                         name: cleanName,
                         email: cleanEmail,
@@ -130,7 +136,6 @@ class UserService {
                     },
                     select: USER_PUBLIC_SELECT,
                 });
-                return user;
             }
             catch (error) {
                 if (createdFamilyId) {
@@ -169,6 +174,99 @@ class UserService {
                 data: updateData,
                 select: USER_PUBLIC_SELECT,
             });
+        });
+    }
+    requestPasswordReset(email) {
+        return __awaiter(this, void 0, void 0, function* () {
+            const cleanEmail = email === null || email === void 0 ? void 0 : email.trim().toLowerCase();
+            if (!cleanEmail || !/\S+@\S+\.\S+/.test(cleanEmail)) {
+                throw new AppError_1.AppError('Informe um e-mail válido.', 400);
+            }
+            const user = yield this.prisma.user.findUnique({ where: { email: cleanEmail } });
+            if (!user) {
+                return {
+                    message: 'Se este e-mail estiver cadastrado, enviaremos seu usuário e o código de troca.',
+                    delivered: false,
+                };
+            }
+            const code = String(crypto_1.default.randomInt(100000, 1000000));
+            const resetCodeHash = hashResetCode(code);
+            const resetCodeExpiresAt = new Date(Date.now() + 15 * 60 * 1000);
+            yield this.prisma.user.update({
+                where: { id: user.id },
+                data: { resetCodeHash, resetCodeExpiresAt },
+            });
+            const emailResult = yield this.recoveryEmailSender.sendRecoveryEmail({
+                to: user.email,
+                displayName: user.displayName || user.name,
+                username: user.name,
+                code,
+            });
+            return {
+                message: emailResult.delivered
+                    ? 'Enviamos seu usuário de login e o código de 6 dígitos para o seu e-mail.'
+                    : 'SMTP não configurado localmente: o código foi gerado no log do servidor.',
+                delivered: emailResult.delivered,
+            };
+        });
+    }
+    resetPassword(_a) {
+        return __awaiter(this, arguments, void 0, function* ({ email, code, newPassword, }) {
+            const cleanEmail = email === null || email === void 0 ? void 0 : email.trim().toLowerCase();
+            const cleanCode = code === null || code === void 0 ? void 0 : code.trim();
+            if (!cleanEmail || !cleanCode || !newPassword) {
+                throw new AppError_1.AppError('E-mail, código e nova senha são obrigatórios.', 400);
+            }
+            if (newPassword.length < 6) {
+                throw new AppError_1.AppError('A nova senha deve ter no mínimo 6 caracteres.', 400);
+            }
+            const user = yield this.prisma.user.findUnique({ where: { email: cleanEmail } });
+            if (!user || !user.resetCodeHash || !user.resetCodeExpiresAt) {
+                throw new AppError_1.AppError('Código inválido ou expirado.', 400);
+            }
+            if (new Date(user.resetCodeExpiresAt) <= new Date()) {
+                throw new AppError_1.AppError('Código expirado. Solicite um novo código.', 400);
+            }
+            const providedHash = Buffer.from(hashResetCode(cleanCode), 'hex');
+            const storedHash = Buffer.from(user.resetCodeHash, 'hex');
+            if (providedHash.length !== storedHash.length ||
+                !crypto_1.default.timingSafeEqual(providedHash, storedHash)) {
+                throw new AppError_1.AppError('Código inválido.', 400);
+            }
+            const passwordHash = yield (0, bcryptjs_1.hash)(newPassword, 8);
+            yield this.prisma.user.update({
+                where: { id: user.id },
+                data: {
+                    password: passwordHash,
+                    resetCodeHash: null,
+                    resetCodeExpiresAt: null,
+                },
+            });
+            return { message: 'Senha redefinida com sucesso! Já pode entrar.' };
+        });
+    }
+    changePassword(_a) {
+        return __awaiter(this, arguments, void 0, function* ({ userId, currentPassword, newPassword, }) {
+            if (!currentPassword || !newPassword) {
+                throw new AppError_1.AppError('Informe a senha atual e a nova senha.', 400);
+            }
+            if (newPassword.length < 6) {
+                throw new AppError_1.AppError('A nova senha deve ter no mínimo 6 caracteres.', 400);
+            }
+            const user = yield this.prisma.user.findUnique({ where: { id: userId } });
+            if (!user) {
+                throw new AppError_1.AppError('Usuário não encontrado.', 404);
+            }
+            const valid = yield (0, bcryptjs_1.compare)(currentPassword, user.password);
+            if (!valid) {
+                throw new AppError_1.AppError('Senha atual incorreta.', 401);
+            }
+            const passwordHash = yield (0, bcryptjs_1.hash)(newPassword, 8);
+            yield this.prisma.user.update({
+                where: { id: userId },
+                data: { password: passwordHash },
+            });
+            return { message: 'Senha alterada com sucesso!' };
         });
     }
 }

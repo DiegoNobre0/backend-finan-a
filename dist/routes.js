@@ -40,7 +40,7 @@ function routes(fastify, options) {
         const prisma = (_a = options.prisma) !== null && _a !== void 0 ? _a : prisma_1.default;
         const pushService = new PushNotificationService_1.PushNotificationService(prisma, options.webPushSender);
         const authMiddleware = (0, authMiddleware_1.createAuthMiddleware)(prisma);
-        const userController = new UserController_1.UserController(prisma);
+        const userController = new UserController_1.UserController(prisma, options.recoveryEmailSender);
         const familyController = new FamilyController_1.FamilyController(prisma);
         const pushController = new PushController_1.PushController(prisma, pushService);
         const createContaController = new CreateContasController_1.CreateContaController(prisma, pushService);
@@ -60,6 +60,8 @@ function routes(fastify, options) {
         // --- ROTAS PÚBLICAS ---
         fastify.post('/users', (req, rep) => userController.create(req, rep));
         fastify.post('/login', (req, rep) => userController.login(req, rep));
+        fastify.post('/auth/forgot-password', (req, rep) => userController.forgotPassword(req, rep));
+        fastify.post('/auth/reset-password', (req, rep) => userController.resetPassword(req, rep));
         fastify.get('/teste', () => __awaiter(this, void 0, void 0, function* () { return ({ ok: true }); }));
         fastify.get('/api/cron/check-contas', (_request, reply) => __awaiter(this, void 0, void 0, function* () {
             const checkService = new CheckContasVencendoService_1.CheckContasVencendoService(prisma, pushService);
@@ -71,6 +73,7 @@ function routes(fastify, options) {
             privateRoutes.addHook('preHandler', authMiddleware);
             // Sessão & Perfil
             privateRoutes.post('/auth/refresh', (req, rep) => userController.refresh(req, rep));
+            privateRoutes.post('/auth/change-password', (req, rep) => userController.changePassword(req, rep));
             privateRoutes.get('/users/me', (req, rep) => userController.getMe(req, rep));
             privateRoutes.put('/users/me', (req, rep) => userController.updateMe(req, rep));
             // Família

@@ -43,6 +43,7 @@ function buildApp() {
         yield app.register(routes_1.routes, {
             prisma: options.prisma,
             webPushSender: options.webPushSender,
+            recoveryEmailSender: options.recoveryEmailSender,
         });
         return app;
     });

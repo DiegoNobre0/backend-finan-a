@@ -18,21 +18,22 @@ const UserService_1 = require("../services/UserService");
 const auth_1 = require("../types/auth");
 const AppError_1 = require("../errors/AppError");
 class UserController {
-    constructor(prisma = prisma_1.default) {
-        this.userService = new UserService_1.UserService(prisma);
+    constructor(prisma = prisma_1.default, recoveryEmailSender) {
+        this.userService = new UserService_1.UserService(prisma, recoveryEmailSender);
     }
     login(request, reply) {
         return __awaiter(this, void 0, void 0, function* () {
-            const { identifier, name, password } = request.body;
+            const { identifier, name, password, rememberMe } = request.body;
             const user = yield this.userService.login({ identifier, name, password });
             if (!user) {
                 throw new AppError_1.AppError('Usuário ou senha inválidos.', 401);
             }
+            const expiresIn = rememberMe === false ? '7d' : '180d';
             const token = yield reply.jwtSign({
                 name: user.name,
                 email: user.email,
                 familyId: user.familyId,
-            }, { sub: user.id, expiresIn: '30d' });
+            }, { sub: user.id, expiresIn });
             return reply.status(200).send({ token, user });
         });
     }
@@ -47,7 +48,7 @@ class UserController {
                 name: user.name,
                 email: user.email,
                 familyId: user.familyId,
-            }, { sub: user.id, expiresIn: '30d' });
+            }, { sub: user.id, expiresIn: '180d' });
             return reply.status(200).send({ token, user });
         });
     }
@@ -83,6 +84,28 @@ class UserController {
                 notifyPartnerActivity,
             });
             return reply.send(updatedUser);
+        });
+    }
+    forgotPassword(request, reply) {
+        return __awaiter(this, void 0, void 0, function* () {
+            const { email } = request.body;
+            const result = yield this.userService.requestPasswordReset(email);
+            return reply.status(200).send(result);
+        });
+    }
+    resetPassword(request, reply) {
+        return __awaiter(this, void 0, void 0, function* () {
+            const body = request.body;
+            const result = yield this.userService.resetPassword(body);
+            return reply.status(200).send(result);
+        });
+    }
+    changePassword(request, reply) {
+        return __awaiter(this, void 0, void 0, function* () {
+            const { userId } = (0, auth_1.getAuthContext)(request);
+            const body = request.body;
+            const result = yield this.userService.changePassword(Object.assign({ userId }, body));
+            return reply.status(200).send(result);
         });
     }
 }
