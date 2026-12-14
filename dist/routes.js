@@ -58,6 +58,7 @@ function routes(fastify, options) {
         const updateTarefaController = new UpdateTarefaController_1.UpdateTarefaController(prisma);
         const deleteTarefaController = new DeleteTarefaController_1.DeleteTarefaController(prisma);
         // --- ROTAS PÚBLICAS ---
+        fastify.get('/', () => __awaiter(this, void 0, void 0, function* () { return ({ ok: true, service: 'financas-nobre-api' }); }));
         fastify.post('/users', (req, rep) => userController.create(req, rep));
         fastify.post('/login', (req, rep) => userController.login(req, rep));
         fastify.post('/auth/forgot-password', (req, rep) => userController.forgotPassword(req, rep));

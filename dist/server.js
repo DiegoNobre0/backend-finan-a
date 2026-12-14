@@ -63,13 +63,25 @@ if (require.main === module && process.env.NODE_ENV !== 'production') {
     });
     start();
 }
-let cachedServerlessApp = null;
+let cachedAppPromise = null;
+function getServerlessApp() {
+    return __awaiter(this, void 0, void 0, function* () {
+        if (!cachedAppPromise) {
+            cachedAppPromise = (() => __awaiter(this, void 0, void 0, function* () {
+                const app = yield buildApp({ logger: true });
+                yield app.ready();
+                return app;
+            }))().catch((err) => {
+                cachedAppPromise = null;
+                throw err;
+            });
+        }
+        return cachedAppPromise;
+    });
+}
 function handler(req, res) {
     return __awaiter(this, void 0, void 0, function* () {
-        if (!cachedServerlessApp) {
-            cachedServerlessApp = yield buildApp({ logger: true });
-            yield cachedServerlessApp.ready();
-        }
-        cachedServerlessApp.server.emit('request', req, res);
+        const app = yield getServerlessApp();
+        app.server.emit('request', req, res);
     });
 }

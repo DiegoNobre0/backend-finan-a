@@ -53,6 +53,7 @@ export async function routes(fastify: FastifyInstance, options: RoutesOptions) {
   const deleteTarefaController = new DeleteTarefaController(prisma);
 
   // --- ROTAS PÚBLICAS ---
+  fastify.get('/', async () => ({ ok: true, service: 'financas-nobre-api' }));
   fastify.post('/users', (req, rep) => userController.create(req, rep));
   fastify.post('/login', (req, rep) => userController.login(req, rep));
   fastify.post('/auth/forgot-password', (req, rep) => userController.forgotPassword(req, rep));

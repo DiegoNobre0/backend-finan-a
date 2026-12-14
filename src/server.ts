@@ -63,12 +63,23 @@ if (require.main === module && process.env.NODE_ENV !== 'production') {
   start();
 }
 
-let cachedServerlessApp: FastifyInstance | null = null;
+let cachedAppPromise: Promise<FastifyInstance> | null = null;
+
+async function getServerlessApp(): Promise<FastifyInstance> {
+  if (!cachedAppPromise) {
+    cachedAppPromise = (async () => {
+      const app = await buildApp({ logger: true });
+      await app.ready();
+      return app;
+    })().catch((err) => {
+      cachedAppPromise = null;
+      throw err;
+    });
+  }
+  return cachedAppPromise;
+}
 
 export default async function handler(req: any, res: any) {
-  if (!cachedServerlessApp) {
-    cachedServerlessApp = await buildApp({ logger: true });
-    await cachedServerlessApp.ready();
-  }
-  cachedServerlessApp.server.emit('request', req, res);
+  const app = await getServerlessApp();
+  app.server.emit('request', req, res);
 }
